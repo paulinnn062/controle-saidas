@@ -73,6 +73,15 @@ Uso principal: Chrome no Android, instalado na tela inicial.
 - Publicar = `npm test` passando, versão aumentada, commit e `git push`.
 - Testes: Vitest + fake-indexeddb (lógica e banco). Telas verificadas manualmente no navegador.
 
+## Visual (desde 1.1.0)
+- Pedido do usuário: **nada com "cara de IA"**. Não usar emojis na interface; ícones só de
+  `js/icones.js` (SVG em traço, `currentColor`). Evitar pílulas/bolhas, gradientes e azul padrão.
+- Paleta: grafite (`--fundo #121315`), amarelo de sinalização (`--acento #ffc83d`) só para a ação
+  principal, laranja = pendente, verde = baixado/confirmar baixa, vermelho = excluir.
+- Cards = etiquetas com faixa lateral do status. Rótulos curtos em maiúsculas espaçadas.
+- Ação principal de cada tela numa barra fixa embaixo (`.acoes-rodape`), para usar com uma mão.
+- Manter os textos pedidos na especificação: abas "Pendentes" / "Baixados (OK)", botão "Dar Baixa (OK)".
+
 ## Estrutura
 - `index.html`, `css/style.css`
 - `js/app.js` (telas/rotas), `js/ui.js` (diálogo, aviso, escape), `js/db.js` (IndexedDB),

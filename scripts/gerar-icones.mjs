@@ -3,9 +3,9 @@
 import { writeFileSync, mkdirSync } from 'node:fs';
 import { deflateSync } from 'node:zlib';
 
-const FUNDO = [15, 17, 21];
-const AZUL = [76, 155, 255];
-const VERDE = [52, 199, 123];
+const FUNDO = [18, 19, 21];
+const AZUL = [255, 200, 61]; // (nome antigo) cor da caixa: amarelo de sinalização --acento
+const VERDE = [63, 207, 142];
 const BRANCO = [255, 255, 255];
 
 // Distâncias com sinal (negativo = dentro), em coordenadas 0..1.

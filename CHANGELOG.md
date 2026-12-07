@@ -2,6 +2,18 @@
 
 Formato: versão — data — mudanças. Versões seguem `MAIOR.MENOR.CORREÇÃO`.
 
+## [1.1.0] — 2026-12-07
+### Visual novo
+- Sem emojis: ícones próprios em traço (`js/icones.js`).
+- Paleta "expedição": grafite neutro + amarelo de sinalização nas ações principais;
+  laranja = pendente, verde = baixado. Ícone do app na mesma paleta.
+- Cards em formato de etiqueta, com faixa lateral da cor do status; selo de status em texto.
+- Abas sublinhadas; busca com ícone; abas e busca ficam fixas ao rolar.
+- "Nova saída" virou barra fixa embaixo (em vez do botão flutuante arredondado).
+- Detalhes: "Dar Baixa (OK)" / "Desfazer baixa" sempre na barra de baixo; editar e excluir
+  em lista de ações.
+- Avisos e faixa de atualização mais discretos. Nenhuma mudança nos dados.
+
 ## [1.0.1] — 2026-12-07
 ### Correção
 - "Compartilhar" o backup dava "Permission denied" no Chrome do Android: o Chrome recusa

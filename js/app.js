@@ -8,6 +8,7 @@ import { STATUS, filtrarPedidos, contarPorStatus, formatarDataHora } from './ped
 import { comprimirFoto } from './fotos.js';
 import { esc, avisar, confirmar, mensagemDeErro } from './ui.js';
 import { iniciarServiceWorker, instalacao } from './atualizacao.js';
+import { icone } from './icones.js';
 import { gerarBackup, lerBackup, importarBackup, nomeDoArquivo } from './backup.js';
 
 const tela = document.getElementById('tela');
@@ -91,7 +92,7 @@ async function rotear() {
 function barra(titulo, voltarPara = null, extra = '') {
   return `
     <header class="barra">
-      ${voltarPara ? `<a class="voltar" href="${voltarPara}" aria-label="Voltar">‹</a>` : ''}
+      ${voltarPara ? `<a class="voltar" href="${voltarPara}" aria-label="Voltar">${icone('voltar', { tamanho: 26 })}</a>` : ''}
       <h1>${esc(titulo)}</h1>
       ${extra}
     </header>`;
@@ -99,7 +100,7 @@ function barra(titulo, voltarPara = null, extra = '') {
 
 function seloStatus(status) {
   return status === STATUS.BAIXADO
-    ? '<span class="selo ok">Baixado ✓</span>'
+    ? '<span class="selo ok">Baixado</span>'
     : '<span class="selo pendente">Pendente</span>';
 }
 
@@ -108,8 +109,8 @@ function seloStatus(status) {
 function botoesFoto() {
   return `
     <div class="botoes-foto">
-      <label class="botao"><input type="file" accept="image/*" capture="environment" hidden data-entrada-foto>📷 Câmera</label>
-      <label class="botao"><input type="file" accept="image/*" multiple hidden data-entrada-foto>🖼️ Galeria</label>
+      <label class="botao"><input type="file" accept="image/*" capture="environment" hidden data-entrada-foto>${icone('camera')} Câmera</label>
+      <label class="botao"><input type="file" accept="image/*" multiple hidden data-entrada-foto>${icone('galeria')} Galeria</label>
     </div>
     <p class="progresso-fotos" data-progresso hidden></p>`;
 }
@@ -153,20 +154,31 @@ async function telaLista(vez) {
   const cont = contarPorStatus(todos);
 
   tela.innerHTML = `
-    ${barra('Controle de Saídas', null, `
-      <button type="button" id="instalar" class="botao pequeno" ${instalacao.disponivel ? '' : 'hidden'}>⬇ Instalar</button>
-      <a href="#/backup" class="botao pequeno">Backup</a>
-      <span class="versao">v${esc(APP_VERSION)}</span>`)}
-    <nav class="abas" role="tablist">
-      <button role="tab" data-aba="${STATUS.PENDENTE}">Pendentes <span class="contador">${cont.pendente}</span></button>
-      <button role="tab" data-aba="${STATUS.BAIXADO}">Baixados (OK) <span class="contador">${cont.baixado}</span></button>
-    </nav>
-    <div class="busca">
-      <input id="busca" type="search" placeholder="Buscar cliente ou descrição"
-             autocomplete="off" enterkeyhint="search" aria-label="Buscar" value="${esc(estado.busca)}">
+    <header class="barra barra-inicio">
+      <div class="marca">
+        <h1>Controle de Saídas</h1>
+        <span class="versao">v${esc(APP_VERSION)}</span>
+      </div>
+      <button type="button" id="instalar" class="botao-icone" aria-label="Instalar na tela inicial" ${instalacao.disponivel ? '' : 'hidden'}>
+        ${icone('baixar')}<span>Instalar</span>
+      </button>
+      <a href="#/backup" class="botao-icone" aria-label="Backup">${icone('backup')}<span>Backup</span></a>
+    </header>
+    <div class="fixo-topo">
+      <nav class="abas" role="tablist">
+        <button role="tab" data-aba="${STATUS.PENDENTE}">Pendentes <span class="contador">${cont.pendente}</span></button>
+        <button role="tab" data-aba="${STATUS.BAIXADO}">Baixados (OK) <span class="contador">${cont.baixado}</span></button>
+      </nav>
+      <label class="busca">
+        ${icone('busca', { tamanho: 20 })}
+        <input id="busca" type="search" placeholder="Buscar cliente ou descrição"
+               autocomplete="off" enterkeyhint="search" aria-label="Buscar" value="${esc(estado.busca)}">
+      </label>
     </div>
     <ul id="lista" class="lista"></ul>
-    <a href="#/novo" class="fab" aria-label="Nova saída"><span aria-hidden="true">＋</span> Nova saída</a>`;
+    <div class="acoes-rodape">
+      <a href="#/novo" class="botao primario grande">${icone('mais', { tamanho: 24 })} Nova saída</a>
+    </div>`;
 
   const lista = tela.querySelector('#lista');
   const abas = tela.querySelectorAll('[data-aba]');
@@ -206,20 +218,18 @@ function cardPedido(p, urlMiniatura) {
   const data = p.status === STATUS.BAIXADO ? p.baixadoEm : p.criadoEm;
   const mini = urlMiniatura
     ? `<img class="miniatura" src="${urlMiniatura}" alt="" loading="lazy">`
-    : '<div class="miniatura sem-foto" aria-hidden="true">📦</div>';
+    : `<div class="miniatura sem-foto">${icone('caixa', { tamanho: 28 })}</div>`;
   return `
     <li>
-      <a class="card" href="#/pedido/${encodeURIComponent(p.id)}">
+      <a class="card ${p.status}" href="#/pedido/${encodeURIComponent(p.id)}">
         ${mini}
         <div class="card-info">
-          <div class="card-topo">
-            <strong class="cliente">${esc(p.cliente)}</strong>
-            ${seloStatus(p.status)}
-          </div>
+          <strong class="cliente">${esc(p.cliente)}</strong>
           <p class="resumo">${p.descricao ? esc(p.descricao) : '<span class="apagado">Sem descrição</span>'}</p>
           <div class="card-rodape">
-            <span>${esc(formatarDataHora(data))}</span>
-            <span>📷 ${qtdFotos}</span>
+            <span class="dado">${icone('relogio', { tamanho: 15 })}${esc(formatarDataHora(data))}</span>
+            <span class="dado">${icone('camera', { tamanho: 15 })}${qtdFotos}</span>
+            ${seloStatus(p.status)}
           </div>
         </div>
       </a>
@@ -246,7 +256,7 @@ async function telaFormulario(vez, id) {
         <span class="rotulo">Fotos</span>
         <div id="fotos-rascunho" class="grade-fotos pequena"></div>
         ${botoesFoto()}` : ''}
-      <label for="cliente">Cliente <span class="obrigatorio">*</span></label>
+      <label for="cliente">Cliente <span class="obrigatorio">obrigatório</span></label>
       <input id="cliente" name="cliente" type="text" autocomplete="off" autocapitalize="words"
              enterkeyhint="next" value="${esc(valores.cliente)}">
       <label for="descricao">Descrição</label>
@@ -278,7 +288,7 @@ async function telaFormulario(vez, id) {
       grade.innerHTML = rascunho.fotos.map((f, i) => `
         <div class="foto-item">
           <img src="${urlDe(f.miniatura || f.blob)}" alt="Foto ${i + 1}">
-          <button type="button" class="remover-foto" data-remover="${i}" aria-label="Tirar foto ${i + 1}">✕</button>
+          <button type="button" class="remover-foto" data-remover="${i}" aria-label="Tirar foto ${i + 1}">${icone('fechar', { tamanho: 16 })}</button>
         </div>`).join('');
       grade.hidden = !rascunho.fotos.length;
     };
@@ -365,16 +375,18 @@ async function telaDetalhes(vez, id) {
 
   tela.innerHTML = `
     ${barra('Pedido', '#/')}
-    <section class="detalhes">
-      ${seloStatus(p.status)}
-      <h2 class="cliente-grande">${esc(p.cliente)}</h2>
-      <p class="descricao-completa">${p.descricao ? esc(p.descricao) : '<span class="apagado">Sem descrição</span>'}</p>
+    <section class="detalhes ${p.status}">
+      <div class="cabecalho-pedido">
+        ${seloStatus(p.status)}
+        <h2 class="cliente-grande">${esc(p.cliente)}</h2>
+        <p class="descricao-completa">${p.descricao ? esc(p.descricao) : '<span class="apagado">Sem descrição</span>'}</p>
+      </div>
       <dl class="datas">
         <div><dt>Saída</dt><dd>${esc(formatarDataHora(p.criadoEm))}</dd></div>
         <div><dt>Baixa</dt><dd>${esc(formatarDataHora(p.baixadoEm))}</dd></div>
       </dl>
 
-      <h3 class="subtitulo">Fotos (${fotos.length})</h3>
+      <h3 class="rotulo">Fotos · ${fotos.length}</h3>
       ${fotos.length ? `
         <div class="grade-fotos">
           ${fotos.map((f, i) => `
@@ -382,24 +394,24 @@ async function telaDetalhes(vez, id) {
               <button type="button" class="abrir-foto" data-abrir="${i}" aria-label="Ampliar foto ${i + 1}">
                 <img src="${urls[i]}" alt="Foto ${i + 1}">
               </button>
-              <button type="button" class="remover-foto" data-remover="${esc(f.id)}" aria-label="Remover foto ${i + 1}">🗑</button>
+              <button type="button" class="remover-foto" data-remover="${esc(f.id)}" aria-label="Remover foto ${i + 1}">${icone('lixeira', { tamanho: 18 })}</button>
             </div>`).join('')}
         </div>` : '<p class="apagado">Nenhuma foto.</p>'}
       <div id="anexar" class="anexar">
-        <span class="rotulo">Anexar mais fotos</span>
+        <span class="rotulo">Anexar fotos</span>
         ${botoesFoto()}
       </div>
 
-      <div class="acoes">
-        ${pendente ? '' : '<button type="button" id="desfazer" class="botao">↩️ Desfazer baixa</button>'}
-        <a class="botao" href="#/pedido/${encodeURIComponent(p.id)}/editar">✏️ Editar cliente / descrição</a>
-        <button type="button" id="excluir" class="botao perigo-contorno">🗑️ Excluir pedido</button>
+      <div class="lista-acoes">
+        <a class="linha-acao" href="#/pedido/${encodeURIComponent(p.id)}/editar">${icone('lapis')}<span>Editar cliente e descrição</span>${icone('avancar', { tamanho: 18, classe: 'seta' })}</a>
+        <button type="button" id="excluir" class="linha-acao perigo">${icone('lixeira')}<span>Excluir pedido</span></button>
       </div>
     </section>
-    ${pendente ? `
-      <div class="acoes-rodape">
-        <button type="button" id="baixa" class="botao sucesso grande">✓ Dar Baixa (OK)</button>
-      </div>` : ''}`;
+    <div class="acoes-rodape">
+      ${pendente
+        ? `<button type="button" id="baixa" class="botao sucesso grande">${icone('check', { tamanho: 24 })} Dar Baixa (OK)</button>`
+        : `<button type="button" id="desfazer" class="botao grande">${icone('desfazer')} Desfazer baixa</button>`}
+    </div>`;
 
   const recarregar = () => { if (vez === rotaAtual) rotear(); };
 
@@ -442,12 +454,12 @@ async function telaDetalhes(vez, id) {
   tela.querySelector('#baixa')?.addEventListener('click', async () => {
     const ok = await confirmar(
       `Confirmar a baixa do pedido de “${p.cliente}”? Faça isso depois de lançar a saída no sistema.`,
-      { titulo: 'Dar baixa', ok: '✓ Dar Baixa', sucesso: true },
+      { titulo: 'Dar baixa', ok: 'Dar baixa', sucesso: true },
     );
     if (!ok) return;
     try {
       await darBaixa(db, p.id);
-      avisar('✓ Baixa registrada com sucesso');
+      avisar('Baixa registrada com sucesso');
       location.replace('#/');
     } catch (erro) {
       avisar(mensagemDeErro(erro), 'erro', 5000);
@@ -505,8 +517,8 @@ async function telaBackup(vez) {
           <button type="button" id="gerar" class="botao primario grande">Gerar backup</button>
           <div id="pronto" class="pronto" hidden>
             <p id="pronto-info"></p>
-            ${navigator.canShare ? '<button type="button" id="compartilhar" class="botao primario grande">📤 Compartilhar (WhatsApp, Drive…)</button>' : ''}
-            <button type="button" id="baixar" class="botao ${navigator.canShare ? '' : 'primario grande'}">⬇ Salvar arquivo no celular</button>
+            ${navigator.canShare ? `<button type="button" id="compartilhar" class="botao primario grande">${icone('compartilhar')} Enviar (WhatsApp, Drive…)</button>` : ''}
+            <button type="button" id="baixar" class="botao ${navigator.canShare ? '' : 'primario grande'}">${icone('baixar')} Salvar arquivo no celular</button>
           </div>` : '<p class="apagado">Nenhum pedido pendente para exportar.</p>'}
       </div>
 
@@ -515,12 +527,12 @@ async function telaBackup(vez) {
         <p>Pedidos que já existem no app são ignorados: nada é duplicado nem sobrescrito.</p>
         <label class="botao grande">
           <input type="file" id="arquivo" accept=".json,.txt,application/json,text/plain" hidden>
-          📥 Escolher arquivo de backup
+          ${icone('arquivo')} Escolher arquivo de backup
         </label>
         <div id="resultado" class="resultado" hidden></div>
       </div>
 
-      <p class="rodape-info">${esc(armazenamento)}</p>
+      <p class="rodape-info">${esc(armazenamento)}<br>Controle de Saídas v${esc(APP_VERSION)}</p>
     </section>`;
 
   // Exportar
@@ -630,7 +642,7 @@ async function infoArmazenamento() {
   try {
     const [est, protegido] = await Promise.all([navigator.storage.estimate(), navigator.storage.persisted()]);
     return `Espaço usado pelo app: ${formatarTamanho(est.usage || 0)}. `
-      + (protegido ? 'Armazenamento protegido ✓' : 'Armazenamento ainda não protegido (instale o app na tela inicial).');
+      + (protegido ? 'Armazenamento protegido.' : 'Armazenamento ainda não protegido (instale o app na tela inicial).');
   } catch {
     return '';
   }
@@ -652,11 +664,11 @@ function abrirVisualizador(urls, inicio) {
     <div class="vis-area"><img alt=""></div>
     <div class="vis-topo">
       <span class="vis-contador"></span>
-      <button type="button" class="vis-botao" data-acao="fechar" aria-label="Fechar">✕</button>
+      <button type="button" class="vis-botao" data-acao="fechar" aria-label="Fechar">${icone('fechar', { tamanho: 26 })}</button>
     </div>
     ${urls.length > 1 ? `
-      <button type="button" class="vis-botao vis-anterior" data-acao="anterior" aria-label="Foto anterior">‹</button>
-      <button type="button" class="vis-botao vis-proxima" data-acao="proxima" aria-label="Próxima foto">›</button>` : ''}
+      <button type="button" class="vis-botao vis-anterior" data-acao="anterior" aria-label="Foto anterior">${icone('voltar', { tamanho: 28 })}</button>
+      <button type="button" class="vis-botao vis-proxima" data-acao="proxima" aria-label="Próxima foto">${icone('avancar', { tamanho: 28 })}</button>` : ''}
     <p class="vis-dica">Toque na foto para ampliar</p>`;
   const area = visualizador.querySelector('.vis-area');
   const img = area.querySelector('img');
