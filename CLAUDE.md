@@ -43,8 +43,17 @@ Uso principal: Chrome no Android, instalado na tela inicial.
   botão voltar do Android funcionar.
 - **Rascunho** de nova saída fica em memória enquanto o app está aberto (sai ao salvar ou limpar).
 - **Confirmações** usam `<dialog>` próprio (botões grandes), não `window.confirm`.
-- **Backup (etapa 4):** um `.json` só com pendentes e fotos em base64; importação ignora IDs
-  que já existem (não sobrescreve) e mostra resumo. Botão Compartilhar (Web Share) + download.
+- **Backup (`js/backup.js`, tela `#/backup`):** arquivo JSON
+  `{ app: 'controle-saidas-backup', formato: 1, versaoApp, exportadoEm, pedidos: [...] }`,
+  só pedidos **pendentes**, cada um com `fotos: [{ tipo, largura, altura, criadoEm, dados(base64), miniatura(base64) }]`.
+  Se o formato mudar, aumentar `FORMATO` e manter a leitura dos formatos antigos.
+- **Importar:** a identidade é o `id` do pedido. ID existente => ignorado (nunca duplica nem
+  sobrescreve). Cada pedido é gravado inteiro numa transação. Fotos importadas recebem IDs novos.
+  Pedido inválido (sem cliente/data/status, base64 quebrado) é pulado e contado no resumo.
+- **Compartilhar:** fluxo em dois toques ("Gerar backup" → "Compartilhar"), porque o
+  `navigator.share` exige toque recente. O Chrome Android não compartilha `.json`, então tenta
+  `.json` e cai para `.txt` (mesmo conteúdo). A importação aceita os dois. Sem Web Share
+  (PC), só aparece "Salvar arquivo".
 - **Offline (service worker clássico, `service-worker.js`):** pré-cache de todos os arquivos
   no install (com `cache: 'reload'` para não pegar cache HTTP velho do GitHub Pages);
   cache-first; navegação => `index.html` do cache. Caminhos relativos (`./`) porque o site
@@ -66,7 +75,10 @@ Uso principal: Chrome no Android, instalado na tela inicial.
 - `index.html`, `css/style.css`
 - `js/app.js` (telas/rotas), `js/ui.js` (diálogo, aviso, escape), `js/db.js` (IndexedDB),
   `js/pedidos.js` (regras puras: validação, busca, ordem, datas), `js/fotos.js` (compressão),
-  `js/version.js`
+  `js/backup.js` (exportar/importar), `js/atualizacao.js` (service worker, aviso, instalar),
+  `js/version.js`, `service-worker.js`, `manifest.json`, `icons/`
+- Dica de desenvolvimento: com o service worker ativo, o navegador usa os arquivos do cache.
+  Para ver mudanças locais sem subir versão, desregistrar o SW (DevTools → Application).
 - `tests/` (Vitest), `scripts/serve.mjs` (servidor local: `npm run serve`)
 
 ## Comandos

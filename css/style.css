@@ -226,7 +226,23 @@ button, input, textarea { font: inherit; color: inherit; }
 .vis-area.ampliada ~ .vis-dica { display: none; }
 
 /* Botão instalar e faixa de atualização */
-.botao.instalar { min-height: 40px; padding: 0 12px; font-size: .9rem; }
+.botao.pequeno { min-height: 40px; padding: 0 12px; font-size: .9rem; }
+
+/* Tela de backup */
+.cartao {
+  width: 100%; display: flex; flex-direction: column; gap: 10px;
+  padding: 16px; background: var(--superficie); border: 1px solid var(--borda); border-radius: var(--raio);
+}
+.cartao h2 { margin: 0; font-size: 1.15rem; }
+.cartao p { margin: 0; color: var(--texto-2); }
+.pronto { display: flex; flex-direction: column; gap: 10px; }
+.pronto[hidden], .resultado[hidden] { display: none; }
+.pronto p { color: var(--ok); font-weight: 600; }
+.resultado { padding: 12px 14px; border-radius: var(--raio); }
+.resultado ul { margin: 6px 0 0; padding-left: 20px; }
+.resultado.sucesso { background: var(--ok-fundo); border: 1px solid var(--ok); }
+.resultado.erro { background: var(--perigo-fundo); border: 1px solid var(--perigo); color: #ffd0d0; }
+.rodape-info { margin: 0; color: var(--texto-2); font-size: .85rem; }
 .botao[hidden] { display: none; }
 .faixa-atualizacao {
   position: sticky; top: 0; z-index: 10;

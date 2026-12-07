@@ -8,6 +8,7 @@ import { STATUS, filtrarPedidos, contarPorStatus, formatarDataHora } from './ped
 import { comprimirFoto } from './fotos.js';
 import { esc, avisar, confirmar, mensagemDeErro } from './ui.js';
 import { iniciarServiceWorker, instalacao } from './atualizacao.js';
+import { gerarBackup, lerBackup, importarBackup, nomeDoArquivo } from './backup.js';
 
 const tela = document.getElementById('tela');
 let db = null;
@@ -73,6 +74,7 @@ async function rotear() {
   window.scrollTo(0, 0);
   try {
     if (partes[0] === 'novo') return await telaFormulario(vez, null);
+    if (partes[0] === 'backup') return await telaBackup(vez);
     if (partes[0] === 'pedido' && id) {
       if (partes[2] === 'editar') return await telaFormulario(vez, id);
       return await telaDetalhes(vez, id);
@@ -152,7 +154,8 @@ async function telaLista(vez) {
 
   tela.innerHTML = `
     ${barra('Controle de Saídas', null, `
-      <button type="button" id="instalar" class="botao instalar" ${instalacao.disponivel ? '' : 'hidden'}>⬇ Instalar</button>
+      <button type="button" id="instalar" class="botao pequeno" ${instalacao.disponivel ? '' : 'hidden'}>⬇ Instalar</button>
+      <a href="#/backup" class="botao pequeno">Backup</a>
       <span class="versao">v${esc(APP_VERSION)}</span>`)}
     <nav class="abas" role="tablist">
       <button role="tab" data-aba="${STATUS.PENDENTE}">Pendentes <span class="contador">${cont.pendente}</span></button>
@@ -479,6 +482,156 @@ async function telaDetalhes(vez, id) {
       avisar(mensagemDeErro(erro), 'erro', 5000);
     }
   });
+}
+
+/* ---------------- Backup ---------------- */
+
+async function telaBackup(vez) {
+  const todos = await listarPedidos(db);
+  const armazenamento = await infoArmazenamento();
+  if (vez !== rotaAtual) return;
+  const pendentes = todos.filter((p) => p.status === STATUS.PENDENTE);
+  const qtdFotos = pendentes.reduce((n, p) => n + (p.fotoIds?.length ?? 0), 0);
+  const plural = (n, um, varios) => `${n} ${n === 1 ? um : varios}`;
+
+  tela.innerHTML = `
+    ${barra('Backup', '#/')}
+    <section class="detalhes">
+      <div class="cartao">
+        <h2>Exportar pendentes</h2>
+        <p>${plural(pendentes.length, 'pedido pendente', 'pedidos pendentes')} e ${plural(qtdFotos, 'foto', 'fotos')}
+           vão para um único arquivo. Os baixados não entram.</p>
+        ${pendentes.length ? `
+          <button type="button" id="gerar" class="botao primario grande">Gerar backup</button>
+          <div id="pronto" class="pronto" hidden>
+            <p id="pronto-info"></p>
+            ${navigator.canShare ? '<button type="button" id="compartilhar" class="botao primario grande">📤 Compartilhar (WhatsApp, Drive…)</button>' : ''}
+            <button type="button" id="baixar" class="botao ${navigator.canShare ? '' : 'primario grande'}">⬇ Salvar arquivo no celular</button>
+          </div>` : '<p class="apagado">Nenhum pedido pendente para exportar.</p>'}
+      </div>
+
+      <div class="cartao">
+        <h2>Importar backup</h2>
+        <p>Pedidos que já existem no app são ignorados: nada é duplicado nem sobrescrito.</p>
+        <label class="botao grande">
+          <input type="file" id="arquivo" accept=".json,.txt,application/json,text/plain" hidden>
+          📥 Escolher arquivo de backup
+        </label>
+        <div id="resultado" class="resultado" hidden></div>
+      </div>
+
+      <p class="rodape-info">${esc(armazenamento)}</p>
+    </section>`;
+
+  // Exportar
+  let backupPronto = null;
+  const gerar = tela.querySelector('#gerar');
+  gerar?.addEventListener('click', async () => {
+    gerar.disabled = true;
+    gerar.textContent = 'Gerando…';
+    try {
+      const agora = new Date();
+      const r = await gerarBackup(db, agora);
+      backupPronto = { ...r, agora };
+      tela.querySelector('#pronto-info').textContent =
+        `Pronto: ${plural(r.quantidadePedidos, 'pedido', 'pedidos')}, ${plural(r.quantidadeFotos, 'foto', 'fotos')}, ${formatarTamanho(r.blob.size)}.`;
+      tela.querySelector('#pronto').hidden = false;
+      gerar.hidden = true;
+    } catch (erro) {
+      avisar(mensagemDeErro(erro), 'erro', 6000);
+      gerar.disabled = false;
+      gerar.textContent = 'Gerar backup';
+    }
+  });
+  tela.querySelector('#compartilhar')?.addEventListener('click', async () => {
+    try {
+      const ok = await compartilharArquivo(backupPronto.blob, backupPronto.agora);
+      if (ok === null) avisar('Este navegador não deixa compartilhar arquivos. Use “Salvar arquivo”.', 'info', 5000);
+    } catch (erro) {
+      avisar(mensagemDeErro(erro), 'erro', 6000);
+    }
+  });
+  tela.querySelector('#baixar')?.addEventListener('click', () => {
+    const a = document.createElement('a');
+    a.href = urlDe(backupPronto.blob);
+    a.download = nomeDoArquivo(backupPronto.agora, 'json');
+    document.body.append(a);
+    a.click();
+    a.remove();
+    avisar('Arquivo salvo em Downloads');
+  });
+
+  // Importar
+  const entrada = tela.querySelector('#arquivo');
+  const resultado = tela.querySelector('#resultado');
+  entrada.addEventListener('change', async () => {
+    const arquivo = entrada.files[0];
+    entrada.value = '';
+    if (!arquivo) return;
+    resultado.hidden = true;
+    try {
+      const dados = await lerBackup(arquivo);
+      const nFotos = dados.pedidos.reduce((n, p) => n + (Array.isArray(p.fotos) ? p.fotos.length : 0), 0);
+      const ok = await confirmar(
+        `Backup de ${formatarDataHora(dados.exportadoEm)} com ${plural(dados.pedidos.length, 'pedido', 'pedidos')} e ${plural(nFotos, 'foto', 'fotos')}. `
+        + 'Pedidos que já existem no app serão ignorados.',
+        { titulo: 'Importar backup?', ok: 'Importar' },
+      );
+      if (!ok) return;
+      const r = await importarBackup(db, dados);
+      resultado.className = 'resultado sucesso';
+      resultado.innerHTML = `
+        <strong>Importação concluída</strong>
+        <ul>
+          <li>${plural(r.importados, 'pedido importado', 'pedidos importados')} (${plural(r.fotos, 'foto', 'fotos')})</li>
+          <li>${plural(r.jaExistiam, 'já existia no app (ignorado)', 'já existiam no app (ignorados)')}</li>
+          ${r.invalidos ? `<li>${plural(r.invalidos, 'pedido inválido (ignorado)', 'pedidos inválidos (ignorados)')}</li>` : ''}
+        </ul>`;
+      resultado.hidden = false;
+      avisar(r.importados ? 'Backup importado' : 'Nada novo para importar', r.importados ? 'sucesso' : 'info');
+    } catch (erro) {
+      resultado.className = 'resultado erro';
+      resultado.textContent = mensagemDeErro(erro);
+      resultado.hidden = false;
+    }
+  });
+}
+
+/**
+ * Abre o menu de compartilhar do Android. O Chrome não aceita compartilhar .json,
+ * então tenta .json e, se não der, envia o mesmo conteúdo como .txt (a importação aceita os dois).
+ * Devolve true (compartilhado), false (cancelado) ou null (sem suporte).
+ */
+async function compartilharArquivo(blob, agora) {
+  if (!navigator.canShare) return null;
+  const candidatos = [
+    new File([blob], nomeDoArquivo(agora, 'json'), { type: 'application/json' }),
+    new File([blob], nomeDoArquivo(agora, 'txt'), { type: 'text/plain' }),
+  ];
+  const arquivo = candidatos.find((f) => navigator.canShare({ files: [f] }));
+  if (!arquivo) return null;
+  try {
+    await navigator.share({ files: [arquivo], title: 'Backup — Controle de Saídas' });
+    return true;
+  } catch (e) {
+    if (e.name === 'AbortError') return false;
+    throw e;
+  }
+}
+
+function formatarTamanho(bytes) {
+  if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} KB`;
+  return `${(bytes / 1024 / 1024).toFixed(1).replace('.', ',')} MB`;
+}
+
+async function infoArmazenamento() {
+  try {
+    const [est, protegido] = await Promise.all([navigator.storage.estimate(), navigator.storage.persisted()]);
+    return `Espaço usado pelo app: ${formatarTamanho(est.usage || 0)}. `
+      + (protegido ? 'Armazenamento protegido ✓' : 'Armazenamento ainda não protegido (instale o app na tela inicial).');
+  } catch {
+    return '';
+  }
 }
 
 function telaNaoEncontrado() {

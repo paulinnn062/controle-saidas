@@ -2,6 +2,16 @@
 
 Formato: versão — data — mudanças. Versões seguem `MAIOR.MENOR.CORREÇÃO`.
 
+## [1.0.0] — 2026-12-07
+### Etapa 4 — backup
+- Nova tela "Backup" (botão no topo da lista).
+- Exportar: gera um único arquivo `.json` só com os pedidos **pendentes** e as fotos (base64).
+  Depois de gerar: "Compartilhar" (menu do Android: WhatsApp, Drive…) ou "Salvar arquivo".
+  Como o Chrome do Android não compartilha `.json`, o compartilhamento usa `.txt` com o mesmo conteúdo.
+- Importar: lê `.json` ou `.txt`, mostra resumo antes de confirmar; pedidos cujo ID já existe
+  são ignorados (não duplica nem sobrescreve); pedidos inválidos são pulados e contados.
+- Mostra o espaço usado e se o armazenamento está protegido.
+
 ## [0.3.0] — 2026-12-07
 ### Etapa 3 — modo offline e instalação
 - `manifest.json` e ícones próprios: instala na tela inicial do Android e abre como app.
