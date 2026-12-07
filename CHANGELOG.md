@@ -2,6 +2,13 @@
 
 Formato: versão — data — mudanças. Versões seguem `MAIOR.MENOR.CORREÇÃO`.
 
+## [1.0.1] — 2026-12-07
+### Correção
+- "Compartilhar" o backup dava "Permission denied" no Chrome do Android: o Chrome recusa
+  arquivos `.json` mesmo dizendo que aceitava. Agora o backup é compartilhado sempre como `.txt`
+  (mesmo conteúdo; a importação aceita). Se o celular ainda recusar, a mensagem explica como
+  usar "Salvar arquivo" e enviar pelo WhatsApp.
+
 ## [1.0.0] — 2026-12-07
 ### Etapa 4 — backup
 - Nova tela "Backup" (botão no topo da lista).

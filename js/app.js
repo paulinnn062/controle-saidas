@@ -548,7 +548,7 @@ async function telaBackup(vez) {
       const ok = await compartilharArquivo(backupPronto.blob, backupPronto.agora);
       if (ok === null) avisar('Este navegador não deixa compartilhar arquivos. Use “Salvar arquivo”.', 'info', 5000);
     } catch (erro) {
-      avisar(mensagemDeErro(erro), 'erro', 6000);
+      avisar(mensagemDeErro(erro), 'erro', 9000);
     }
   });
   tela.querySelector('#baixar')?.addEventListener('click', () => {
@@ -598,23 +598,25 @@ async function telaBackup(vez) {
 }
 
 /**
- * Abre o menu de compartilhar do Android. O Chrome não aceita compartilhar .json,
- * então tenta .json e, se não der, envia o mesmo conteúdo como .txt (a importação aceita os dois).
+ * Abre o menu de compartilhar do Android.
+ * O Chrome do Android recusa .json com "Permission denied" (mesmo quando canShare diz que pode),
+ * então o compartilhamento usa SEMPRE .txt / text/plain — mesmo conteúdo; a importação aceita.
  * Devolve true (compartilhado), false (cancelado) ou null (sem suporte).
  */
 async function compartilharArquivo(blob, agora) {
   if (!navigator.canShare) return null;
-  const candidatos = [
-    new File([blob], nomeDoArquivo(agora, 'json'), { type: 'application/json' }),
-    new File([blob], nomeDoArquivo(agora, 'txt'), { type: 'text/plain' }),
-  ];
-  const arquivo = candidatos.find((f) => navigator.canShare({ files: [f] }));
-  if (!arquivo) return null;
+  const arquivo = new File([blob], nomeDoArquivo(agora, 'txt'), { type: 'text/plain' });
+  if (!navigator.canShare({ files: [arquivo] })) return null;
   try {
     await navigator.share({ files: [arquivo], title: 'Backup — Controle de Saídas' });
     return true;
   } catch (e) {
     if (e.name === 'AbortError') return false;
+    if (e.name === 'NotAllowedError') {
+      const erro = new Error('O celular não deixou compartilhar o arquivo. Use “Salvar arquivo no celular” e depois envie o arquivo pelo WhatsApp (anexar → Documento).');
+      erro.name = 'ErroValidacao';
+      throw erro;
+    }
     throw e;
   }
 }

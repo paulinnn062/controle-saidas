@@ -51,8 +51,10 @@ Uso principal: Chrome no Android, instalado na tela inicial.
   sobrescreve). Cada pedido é gravado inteiro numa transação. Fotos importadas recebem IDs novos.
   Pedido inválido (sem cliente/data/status, base64 quebrado) é pulado e contado no resumo.
 - **Compartilhar:** fluxo em dois toques ("Gerar backup" → "Compartilhar"), porque o
-  `navigator.share` exige toque recente. O Chrome Android não compartilha `.json`, então tenta
-  `.json` e cai para `.txt` (mesmo conteúdo). A importação aceita os dois. Sem Web Share
+  `navigator.share` exige toque recente. O Chrome Android recusa `.json` com
+  "NotAllowedError: Permission denied" **mesmo com `canShare` retornando true** (visto em
+  aparelho real, v1.0.0) — por isso compartilhar usa SEMPRE `.txt`/`text/plain` (mesmo
+  conteúdo). "Salvar arquivo" baixa `.json`. A importação aceita os dois. Sem Web Share
   (PC), só aparece "Salvar arquivo".
 - **Offline (service worker clássico, `service-worker.js`):** pré-cache de todos os arquivos
   no install (com `cache: 'reload'` para não pegar cache HTTP velho do GitHub Pages);
