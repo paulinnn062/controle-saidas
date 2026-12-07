@@ -80,21 +80,119 @@ export function naoEncontrado() {
   return e;
 }
 
-export async function criarPedido(db, dados, agora = new Date()) {
+/**
+ * Monta os registros do store `fotos`.
+ * Cada item de `fotos` vem de comprimirFoto(): { blob, miniatura, largura, altura }.
+ */
+function montarFotos(pedidoId, fotos, iso) {
+  return fotos.map((f) => {
+    if (!(f?.blob instanceof Blob)) throw new Error('Foto inválida.');
+    return {
+      id: novoId(),
+      pedidoId,
+      blob: f.blob,
+      miniatura: f.miniatura ?? null,
+      largura: f.largura ?? null,
+      altura: f.altura ?? null,
+      criadoEm: iso,
+    };
+  });
+}
+
+/** Cria o pedido (pendente) e grava as fotos na mesma transação: ou salva tudo, ou nada. */
+export async function criarPedido(db, dados, agora = new Date(), fotos = []) {
   const limpos = validarDados(dados);
   const iso = agora.toISOString();
+  const id = novoId();
+  const registrosFotos = montarFotos(id, fotos, iso);
   const pedido = {
-    id: novoId(),
+    id,
     ...limpos,
     status: STATUS.PENDENTE,
     criadoEm: iso,
     baixadoEm: null,
     atualizadoEm: iso,
-    fotoIds: [],
+    fotoIds: registrosFotos.map((f) => f.id),
   };
-  return executar(db, 'pedidos', 'readwrite', (t, definir) => {
+  return executar(db, ['pedidos', 'fotos'], 'readwrite', (t, definir) => {
+    const storeFotos = t.objectStore('fotos');
+    for (const f of registrosFotos) storeFotos.add(f);
     t.objectStore('pedidos').add(pedido);
     definir(pedido);
+  });
+}
+
+/** Anexa fotos a um pedido existente (pendente ou baixado). Devolve o pedido atualizado. */
+export async function adicionarFotos(db, pedidoId, fotos, agora = new Date()) {
+  const iso = agora.toISOString();
+  const registros = montarFotos(pedidoId, fotos, iso);
+  return executar(db, ['pedidos', 'fotos'], 'readwrite', (t, definir, falhar) => {
+    const pedidos = t.objectStore('pedidos');
+    const r = pedidos.get(pedidoId);
+    r.onsuccess = () => {
+      if (!r.result) return falhar(naoEncontrado());
+      const storeFotos = t.objectStore('fotos');
+      for (const f of registros) storeFotos.add(f);
+      const novo = {
+        ...r.result,
+        fotoIds: [...(r.result.fotoIds ?? []), ...registros.map((f) => f.id)],
+        atualizadoEm: iso,
+      };
+      pedidos.put(novo);
+      definir(novo);
+    };
+  });
+}
+
+/** Remove uma foto do pedido. Devolve o pedido atualizado. */
+export function removerFoto(db, pedidoId, fotoId, agora = new Date()) {
+  return executar(db, ['pedidos', 'fotos'], 'readwrite', (t, definir, falhar) => {
+    const pedidos = t.objectStore('pedidos');
+    const r = pedidos.get(pedidoId);
+    r.onsuccess = () => {
+      if (!r.result) return falhar(naoEncontrado());
+      t.objectStore('fotos').delete(fotoId);
+      const novo = {
+        ...r.result,
+        fotoIds: (r.result.fotoIds ?? []).filter((x) => x !== fotoId),
+        atualizadoEm: agora.toISOString(),
+      };
+      pedidos.put(novo);
+      definir(novo);
+    };
+  });
+}
+
+/** Fotos completas de um pedido, na ordem em que foram anexadas. */
+export async function listarFotos(db, pedido) {
+  const ids = pedido?.fotoIds ?? [];
+  const fotos = await executar(db, 'fotos', 'readonly', (t, definir) => {
+    const store = t.objectStore('fotos');
+    const lista = new Array(ids.length);
+    ids.forEach((fid, i) => {
+      const r = store.get(fid);
+      r.onsuccess = () => { lista[i] = r.result; };
+    });
+    definir(lista);
+  });
+  return fotos.filter(Boolean); // ignora foto que não existe mais, mantendo a ordem
+}
+
+/** Miniatura da primeira foto de cada pedido: Map(pedidoId -> Blob). */
+export function obterMiniaturas(db, pedidos) {
+  return executar(db, 'fotos', 'readonly', (t, definir) => {
+    const store = t.objectStore('fotos');
+    const mapa = new Map();
+    for (const p of pedidos) {
+      const primeira = p.fotoIds?.[0];
+      if (!primeira) continue;
+      const r = store.get(primeira);
+      r.onsuccess = () => {
+        const f = r.result;
+        if (f) mapa.set(p.id, f.miniatura || f.blob);
+      };
+    }
+    definir(mapa);
   });
 }
 
@@ -133,6 +231,28 @@ function alterarPedido(db, id, mudar, agora = new Date()) {
 export async function atualizarPedido(db, id, dados, agora = new Date()) {
   const limpos = validarDados(dados);
   return alterarPedido(db, id, () => limpos, agora);
+}
+
+/** Marca como baixado (OK) com a data/hora da baixa. */
+export function darBaixa(db, id, agora = new Date()) {
+  return alterarPedido(db, id, (p) => {
+    if (p.status === STATUS.BAIXADO) throw erroDeEstado('Este pedido já está baixado.');
+    return { status: STATUS.BAIXADO, baixadoEm: agora.toISOString() };
+  }, agora);
+}
+
+/** Volta o pedido para pendente e limpa a data da baixa. */
+export function desfazerBaixa(db, id, agora = new Date()) {
+  return alterarPedido(db, id, (p) => {
+    if (p.status !== STATUS.BAIXADO) throw erroDeEstado('Este pedido já está pendente.');
+    return { status: STATUS.PENDENTE, baixadoEm: null };
+  }, agora);
+}
+
+function erroDeEstado(mensagem) {
+  const e = new Error(mensagem);
+  e.name = 'ErroValidacao';
+  return e;
 }
 
 /** Exclui o pedido e todas as fotos dele. */

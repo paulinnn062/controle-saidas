@@ -173,6 +173,58 @@ button, input, textarea { font: inherit; color: inherit; }
 .datas dd { margin: 0; font-weight: 600; }
 .acoes { width: 100%; display: flex; flex-direction: column; gap: 10px; margin-top: 8px; }
 
+.botao.sucesso { background: var(--ok); border-color: var(--ok); color: #04170c; font-weight: 800; flex: 1; }
+.botao.grande.sucesso { min-height: 64px; font-size: 1.2rem; }
+
+/* Fotos */
+.rotulo { font-weight: 600; margin-top: 8px; }
+.subtitulo { margin: 12px 0 0; font-size: 1.05rem; }
+.botoes-foto { width: 100%; display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.progresso-fotos { margin: 0; color: var(--pendente); font-weight: 600; }
+.anexar { width: 100%; display: flex; flex-direction: column; gap: 8px; }
+.anexar.ocupado .botoes-foto { opacity: .5; pointer-events: none; }
+.grade-fotos { width: 100%; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.grade-fotos.pequena { grid-template-columns: repeat(4, 1fr); }
+.grade-fotos[hidden] { display: none; }
+.foto-item { position: relative; aspect-ratio: 1; border-radius: 10px; overflow: hidden; background: var(--superficie-2); }
+.foto-item img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.abrir-foto { all: unset; display: block; width: 100%; height: 100%; cursor: zoom-in; }
+.remover-foto {
+  position: absolute; top: 4px; right: 4px;
+  width: 40px; height: 40px; border: 0; border-radius: 50%;
+  background: rgba(0,0,0,.7); color: #fff; font-size: 1rem;
+}
+.grade-fotos.pequena .remover-foto { width: 30px; height: 30px; font-size: .85rem; }
+
+/* Visualizador em tela cheia */
+.visualizador {
+  width: 100vw; height: 100dvh; max-width: none; max-height: none;
+  margin: 0; padding: 0; border: 0; background: #000; color: #fff;
+}
+.visualizador::backdrop { background: #000; }
+.vis-area { width: 100%; height: 100%; display: grid; place-items: center; overflow: hidden; }
+.vis-area img { max-width: 100%; max-height: 100%; object-fit: contain; cursor: zoom-in; touch-action: pan-y; }
+.vis-area.ampliada { display: block; overflow: auto; }
+.vis-area.ampliada img { max-width: none; max-height: none; width: 250%; cursor: zoom-out; touch-action: auto; }
+.vis-topo {
+  position: absolute; top: 0; left: 0; right: 0;
+  display: flex; justify-content: space-between; align-items: center;
+  padding: 10px 12px; background: linear-gradient(rgba(0,0,0,.7), transparent);
+}
+.vis-contador { font-weight: 700; padding-left: 6px; }
+.vis-botao {
+  width: 52px; height: 52px; border: 0; border-radius: 50%;
+  background: rgba(0,0,0,.6); color: #fff; font-size: 1.6rem;
+}
+.vis-anterior, .vis-proxima { position: absolute; top: 50%; transform: translateY(-50%); }
+.vis-anterior { left: 8px; }
+.vis-proxima { right: 8px; }
+.vis-dica {
+  position: absolute; bottom: calc(12px + var(--seguro-baixo)); left: 0; right: 0;
+  margin: 0; text-align: center; font-size: .85rem; opacity: .7;
+}
+.vis-area.ampliada ~ .vis-dica { display: none; }
+
 /* Aviso (toast) */
 .aviso {
   position: fixed; z-index: 20; left: 16px; right: 16px;

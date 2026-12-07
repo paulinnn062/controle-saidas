@@ -1,0 +1,69 @@
+// Compressão de fotos no navegador (canvas). Regra do projeto: largura máxima 1280px, JPEG 0.75.
+
+export const LARGURA_MAXIMA = 1280;
+export const QUALIDADE = 0.75;
+export const LARGURA_MINIATURA = 240;
+export const QUALIDADE_MINIATURA = 0.7;
+
+/** Reduz proporcionalmente até a largura máxima. Nunca aumenta a imagem. */
+export function calcularDimensoes(largura, altura, max = LARGURA_MAXIMA) {
+  if (!(largura > 0 && altura > 0)) throw new Error('Imagem sem tamanho válido.');
+  if (largura <= max) return { largura, altura };
+  return { largura: max, altura: Math.max(1, Math.round(altura * (max / largura))) };
+}
+
+/**
+ * Lê o arquivo escolhido (câmera/galeria) e devolve
+ * { blob: JPEG até 1280px, miniatura: JPEG 240px, largura, altura }.
+ */
+export async function comprimirFoto(arquivo) {
+  const fonte = await carregarImagem(arquivo);
+  try {
+    const grande = await desenhar(fonte, LARGURA_MAXIMA, QUALIDADE);
+    const mini = await desenhar(fonte, LARGURA_MINIATURA, QUALIDADE_MINIATURA);
+    return { blob: grande.blob, largura: grande.largura, altura: grande.altura, miniatura: mini.blob };
+  } finally {
+    fonte.close?.(); // libera memória do ImageBitmap
+  }
+}
+
+async function carregarImagem(arquivo) {
+  if (typeof createImageBitmap === 'function') {
+    try {
+      // 'from-image' respeita a rotação gravada pela câmera (EXIF).
+      return await createImageBitmap(arquivo, { imageOrientation: 'from-image' });
+    } catch {
+      // tenta pelo <img> abaixo
+    }
+  }
+  const url = URL.createObjectURL(arquivo);
+  try {
+    const img = new Image();
+    img.src = url;
+    await img.decode();
+    return img;
+  } catch {
+    throw new Error(`Não foi possível ler a imagem "${arquivo.name || 'foto'}". O formato pode não ser suportado.`);
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
+function desenhar(fonte, max, qualidade) {
+  const { largura, altura } = calcularDimensoes(fonte.naturalWidth || fonte.width, fonte.naturalHeight || fonte.height, max);
+  const canvas = document.createElement('canvas');
+  canvas.width = largura;
+  canvas.height = altura;
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = '#fff'; // fundo branco para imagens com transparência
+  ctx.fillRect(0, 0, largura, altura);
+  ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(fonte, 0, 0, largura, altura);
+  return new Promise((resolve, reject) => {
+    canvas.toBlob((blob) => {
+      canvas.width = canvas.height = 0; // libera memória
+      if (blob) resolve({ blob, largura, altura });
+      else reject(new Error('Falha ao comprimir a foto (pouca memória?).'));
+    }, 'image/jpeg', qualidade);
+  });
+}

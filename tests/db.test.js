@@ -2,7 +2,16 @@ import 'fake-indexeddb/auto';
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import {
   abrirDB, criarPedido, obterPedido, listarPedidos, atualizarPedido, excluirPedido, DB_VERSAO,
+  adicionarFotos, removerFoto, listarFotos, obterMiniaturas, darBaixa, desfazerBaixa,
 } from '../js/db.js';
+
+// Foto falsa no formato que comprimirFoto() devolve.
+const fotoFalsa = (texto) => ({
+  blob: new Blob([`grande-${texto}`], { type: 'image/jpeg' }),
+  miniatura: new Blob([`mini-${texto}`], { type: 'image/jpeg' }),
+  largura: 1280,
+  altura: 960,
+});
 import { STATUS } from '../js/pedidos.js';
 
 let db;
@@ -119,5 +128,96 @@ describe('excluir', () => {
 
   it('avisa quando o pedido não existe', async () => {
     await expect(excluirPedido(db, 'nao-existe')).rejects.toThrow('não encontrado');
+  });
+
+  it('exclui também as fotos gravadas pelo app', async () => {
+    const a = await criarPedido(db, { cliente: 'Cliente A' }, new Date(), [fotoFalsa('1'), fotoFalsa('2')]);
+    expect(await contarFotos()).toBe(2);
+    await excluirPedido(db, a.id);
+    expect(await contarFotos()).toBe(0);
+  });
+});
+
+describe('fotos', () => {
+  it('salva o pedido junto com as fotos, na ordem', async () => {
+    const p = await criarPedido(db, { cliente: 'Cliente Foto' }, new Date(), [fotoFalsa('1'), fotoFalsa('2')]);
+    expect(p.fotoIds).toHaveLength(2);
+    const fotos = await listarFotos(db, p);
+    expect(await Promise.all(fotos.map((f) => f.blob.text()))).toEqual(['grande-1', 'grande-2']);
+    expect(fotos.every((f) => f.pedidoId === p.id)).toBe(true);
+  });
+
+  it('se falhar ao salvar, não grava nem o pedido nem as fotos', async () => {
+    await expect(
+      criarPedido(db, { cliente: 'Cliente Z' }, new Date(), [fotoFalsa('1'), { blob: 'não é imagem' }]),
+    ).rejects.toThrow('Foto inválida.');
+    expect(await listarPedidos(db)).toEqual([]);
+    expect(await contarFotos()).toBe(0);
+  });
+
+  it('anexa mais fotos depois, no fim da lista', async () => {
+    const p = await criarPedido(db, { cliente: 'Cliente Anexo' }, new Date(), [fotoFalsa('1')]);
+    const atualizado = await adicionarFotos(db, p.id, [fotoFalsa('2'), fotoFalsa('3')]);
+    expect(atualizado.fotoIds).toHaveLength(3);
+    expect(atualizado.fotoIds[0]).toBe(p.fotoIds[0]);
+    const textos = await Promise.all((await listarFotos(db, atualizado)).map((f) => f.blob.text()));
+    expect(textos).toEqual(['grande-1', 'grande-2', 'grande-3']);
+  });
+
+  it('anexar em pedido inexistente não grava fotos soltas', async () => {
+    await expect(adicionarFotos(db, 'nao-existe', [fotoFalsa('1')])).rejects.toThrow('não encontrado');
+    expect(await contarFotos()).toBe(0);
+  });
+
+  it('remove uma foto específica', async () => {
+    const p = await criarPedido(db, { cliente: 'Cliente Remover' }, new Date(), [fotoFalsa('1'), fotoFalsa('2')]);
+    const atualizado = await removerFoto(db, p.id, p.fotoIds[0]);
+    expect(atualizado.fotoIds).toEqual([p.fotoIds[1]]);
+    expect(await contarFotos()).toBe(1);
+  });
+
+  it('miniatura do card vem da primeira foto', async () => {
+    const com = await criarPedido(db, { cliente: 'Com foto' }, new Date(), [fotoFalsa('1'), fotoFalsa('2')]);
+    const sem = await criarPedido(db, { cliente: 'Sem foto' });
+    const mapa = await obterMiniaturas(db, [com, sem]);
+    expect(await mapa.get(com.id).text()).toBe('mini-1');
+    expect(mapa.has(sem.id)).toBe(false);
+  });
+});
+
+describe('dar e desfazer baixa', () => {
+  it('dá baixa com data/hora e mantém o resto', async () => {
+    const p = await criarPedido(db, { cliente: 'Cliente Baixa', descricao: 'x' }, new Date('2026-12-01T10:00:00Z'), [fotoFalsa('1')]);
+    const quando = new Date('2026-12-02T15:00:00Z');
+    const baixado = await darBaixa(db, p.id, quando);
+    expect(baixado).toMatchObject({
+      status: STATUS.BAIXADO, baixadoEm: quando.toISOString(),
+      cliente: 'Cliente Baixa', criadoEm: p.criadoEm, fotoIds: p.fotoIds,
+    });
+    expect((await obterPedido(db, p.id)).status).toBe(STATUS.BAIXADO);
+  });
+
+  it('não dá baixa duas vezes (mantém a data da primeira)', async () => {
+    const p = await criarPedido(db, { cliente: 'Cliente Duas Vezes' });
+    const primeira = await darBaixa(db, p.id, new Date('2026-12-02T10:00:00Z'));
+    await expect(darBaixa(db, p.id)).rejects.toThrow('já está baixado');
+    expect((await obterPedido(db, p.id)).baixadoEm).toBe(primeira.baixadoEm);
+  });
+
+  it('desfaz a baixa: volta para pendente e limpa a data', async () => {
+    const p = await criarPedido(db, { cliente: 'Cliente Desfazer' });
+    await darBaixa(db, p.id);
+    const voltou = await desfazerBaixa(db, p.id);
+    expect(voltou).toMatchObject({ status: STATUS.PENDENTE, baixadoEm: null });
+    expect(await obterPedido(db, p.id)).toMatchObject({ status: STATUS.PENDENTE, baixadoEm: null });
+  });
+
+  it('desfazer em pedido pendente avisa e não muda nada', async () => {
+    const p = await criarPedido(db, { cliente: 'Cliente Pendente' });
+    await expect(desfazerBaixa(db, p.id)).rejects.toThrow('já está pendente');
+  });
+
+  it('baixa em pedido inexistente avisa', async () => {
+    await expect(darBaixa(db, 'nao-existe')).rejects.toThrow('não encontrado');
   });
 });

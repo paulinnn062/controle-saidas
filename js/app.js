@@ -2,8 +2,10 @@
 import { APP_VERSION } from './version.js';
 import {
   abrirDB, criarPedido, listarPedidos, obterPedido, atualizarPedido, excluirPedido,
+  adicionarFotos, removerFoto, listarFotos, obterMiniaturas, darBaixa, desfazerBaixa,
 } from './db.js';
 import { STATUS, filtrarPedidos, contarPorStatus, formatarDataHora } from './pedidos.js';
+import { comprimirFoto } from './fotos.js';
 import { esc, avisar, confirmar, mensagemDeErro } from './ui.js';
 
 const tela = document.getElementById('tela');
@@ -13,10 +15,23 @@ let db = null;
 const estado = { aba: STATUS.PENDENTE, busca: '' };
 
 // Rascunho da nova saída: fica em memória até salvar ou limpar.
-let rascunho = { cliente: '', descricao: '' };
+const rascunhoVazio = () => ({ cliente: '', descricao: '', fotos: [] });
+let rascunho = rascunhoVazio();
 
 // Evita que uma tela antiga sobrescreva a atual quando a navegação é rápida.
 let rotaAtual = 0;
+
+/* ---------- URLs temporárias das imagens (liberadas a cada troca de tela) ---------- */
+const urlsAtivas = new Set();
+function urlDe(blob) {
+  const u = URL.createObjectURL(blob);
+  urlsAtivas.add(u);
+  return u;
+}
+function liberarUrls() {
+  for (const u of urlsAtivas) URL.revokeObjectURL(u);
+  urlsAtivas.clear();
+}
 
 async function iniciar() {
   try {
@@ -44,6 +59,8 @@ async function rotear() {
   const vez = ++rotaAtual;
   const partes = (location.hash || '#/').replace(/^#\/?/, '').split('/');
   const id = partes[1] ? decodeURIComponent(partes[1]) : null;
+  fecharVisualizador();
+  liberarUrls();
   window.scrollTo(0, 0);
   try {
     if (partes[0] === 'novo') return await telaFormulario(vez, null);
@@ -75,10 +92,52 @@ function seloStatus(status) {
     : '<span class="selo pendente">Pendente</span>';
 }
 
+/* ---------------- Seleção e compressão de fotos ---------------- */
+
+function botoesFoto() {
+  return `
+    <div class="botoes-foto">
+      <label class="botao"><input type="file" accept="image/*" capture="environment" hidden data-entrada-foto>📷 Câmera</label>
+      <label class="botao"><input type="file" accept="image/*" multiple hidden data-entrada-foto>🖼️ Galeria</label>
+    </div>
+    <p class="progresso-fotos" data-progresso hidden></p>`;
+}
+
+/**
+ * Liga os botões de câmera/galeria. Quando o usuário escolhe arquivos, comprime um a um
+ * e chama aoConcluir(fotosComprimidas). Erros de uma foto não impedem as outras.
+ */
+function ligarBotoesFoto(raiz, { aoIniciar, aoConcluir }) {
+  const progresso = raiz.querySelector('[data-progresso]');
+  raiz.querySelectorAll('[data-entrada-foto]').forEach((entrada) => {
+    entrada.addEventListener('change', async () => {
+      const arquivos = [...entrada.files];
+      entrada.value = ''; // permite escolher a mesma foto de novo
+      if (!arquivos.length) return;
+      aoIniciar?.();
+      const prontas = [];
+      const erros = [];
+      for (let i = 0; i < arquivos.length; i++) {
+        progresso.hidden = false;
+        progresso.textContent = `Preparando foto ${i + 1} de ${arquivos.length}…`;
+        try {
+          prontas.push(await comprimirFoto(arquivos[i]));
+        } catch (e) {
+          erros.push(e.message);
+        }
+      }
+      progresso.hidden = true;
+      if (erros.length) avisar(erros.join(' '), 'erro', 6000);
+      await aoConcluir(prontas);
+    });
+  });
+}
+
 /* ---------------- Lista ---------------- */
 
 async function telaLista(vez) {
   const todos = await listarPedidos(db);
+  const miniaturas = await obterMiniaturas(db, todos);
   if (vez !== rotaAtual) return;
   const cont = contarPorStatus(todos);
 
@@ -97,6 +156,8 @@ async function telaLista(vez) {
 
   const lista = tela.querySelector('#lista');
   const abas = tela.querySelectorAll('[data-aba]');
+  const urlsMini = new Map();
+  for (const [pid, blob] of miniaturas) urlsMini.set(pid, urlDe(blob));
 
   const desenhar = () => {
     abas.forEach((b) => b.setAttribute('aria-selected', String(b.dataset.aba === estado.aba)));
@@ -110,7 +171,7 @@ async function telaLista(vez) {
       lista.innerHTML = `<li class="vazio">${vazio}</li>`;
       return;
     }
-    lista.innerHTML = itens.map(cardPedido).join('');
+    lista.innerHTML = itens.map((p) => cardPedido(p, urlsMini.get(p.id))).join('');
   };
 
   abas.forEach((b) => b.addEventListener('click', () => {
@@ -124,13 +185,16 @@ async function telaLista(vez) {
   desenhar();
 }
 
-function cardPedido(p) {
+function cardPedido(p, urlMiniatura) {
   const qtdFotos = p.fotoIds?.length ?? 0;
   const data = p.status === STATUS.BAIXADO ? p.baixadoEm : p.criadoEm;
+  const mini = urlMiniatura
+    ? `<img class="miniatura" src="${urlMiniatura}" alt="" loading="lazy">`
+    : '<div class="miniatura sem-foto" aria-hidden="true">📦</div>';
   return `
     <li>
       <a class="card" href="#/pedido/${encodeURIComponent(p.id)}">
-        <div class="miniatura sem-foto" aria-hidden="true">📦</div>
+        ${mini}
         <div class="card-info">
           <div class="card-topo">
             <strong class="cliente">${esc(p.cliente)}</strong>
@@ -162,11 +226,15 @@ async function telaFormulario(vez, id) {
   tela.innerHTML = `
     ${barra(editando ? 'Editar pedido' : 'Nova saída', voltar)}
     <form id="form" class="formulario" novalidate>
+      ${!editando ? `
+        <span class="rotulo">Fotos</span>
+        <div id="fotos-rascunho" class="grade-fotos pequena"></div>
+        ${botoesFoto()}` : ''}
       <label for="cliente">Cliente <span class="obrigatorio">*</span></label>
       <input id="cliente" name="cliente" type="text" autocomplete="off" autocapitalize="words"
              enterkeyhint="next" value="${esc(valores.cliente)}">
       <label for="descricao">Descrição</label>
-      <textarea id="descricao" name="descricao" rows="6" autocapitalize="sentences"
+      <textarea id="descricao" name="descricao" rows="5" autocapitalize="sentences"
                 placeholder="O que saiu, quantidades, observações…">${esc(valores.descricao)}</textarea>
       <div id="erro" class="erro" role="alert" hidden></div>
       <div class="acoes-rodape">
@@ -180,6 +248,7 @@ async function telaFormulario(vez, id) {
   const campoDescricao = form.querySelector('#descricao');
   const caixaErro = form.querySelector('#erro');
   const botaoSalvar = form.querySelector('#salvar');
+  let processandoFotos = false;
 
   const mostrarErro = (msg) => {
     caixaErro.textContent = msg;
@@ -188,15 +257,43 @@ async function telaFormulario(vez, id) {
   const lerCampos = () => ({ cliente: campoCliente.value, descricao: campoDescricao.value });
 
   if (!editando) {
-    form.addEventListener('input', () => { rascunho = lerCampos(); });
+    const grade = form.querySelector('#fotos-rascunho');
+    const desenharFotos = () => {
+      grade.innerHTML = rascunho.fotos.map((f, i) => `
+        <div class="foto-item">
+          <img src="${urlDe(f.miniatura || f.blob)}" alt="Foto ${i + 1}">
+          <button type="button" class="remover-foto" data-remover="${i}" aria-label="Tirar foto ${i + 1}">✕</button>
+        </div>`).join('');
+      grade.hidden = !rascunho.fotos.length;
+    };
+    grade.addEventListener('click', (e) => {
+      const botao = e.target.closest('[data-remover]');
+      if (!botao) return;
+      // Foto ainda não salva: tira só do rascunho.
+      rascunho.fotos.splice(Number(botao.dataset.remover), 1);
+      desenharFotos();
+    });
+    ligarBotoesFoto(form, {
+      aoIniciar: () => { processandoFotos = true; botaoSalvar.disabled = true; },
+      aoConcluir: async (prontas) => {
+        rascunho.fotos.push(...prontas);
+        processandoFotos = false;
+        botaoSalvar.disabled = false;
+        desenharFotos();
+      },
+    });
+    desenharFotos();
+
+    form.addEventListener('input', () => { Object.assign(rascunho, lerCampos()); });
     form.querySelector('#limpar').addEventListener('click', async () => {
       const { cliente, descricao } = lerCampos();
-      if ((cliente.trim() || descricao.trim()) && !(await confirmar('Apagar o que foi digitado?', { ok: 'Limpar', perigo: true }))) return;
-      rascunho = { cliente: '', descricao: '' };
+      const temAlgo = cliente.trim() || descricao.trim() || rascunho.fotos.length;
+      if (temAlgo && !(await confirmar('Apagar o que foi digitado e as fotos escolhidas?', { ok: 'Limpar', perigo: true }))) return;
+      rascunho = rascunhoVazio();
       campoCliente.value = '';
       campoDescricao.value = '';
+      desenharFotos();
       mostrarErro('');
-      campoCliente.focus();
     });
   }
   campoCliente.addEventListener('keydown', (e) => {
@@ -205,6 +302,7 @@ async function telaFormulario(vez, id) {
 
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
+    if (processandoFotos) return;
     mostrarErro('');
     const dados = lerCampos();
     if (!dados.cliente.trim()) {
@@ -224,20 +322,18 @@ async function telaFormulario(vez, id) {
         avisar('Alterações salvas');
         location.replace(voltar);
       } else {
-        await criarPedido(db, dados);
-        rascunho = { cliente: '', descricao: '' };
+        await criarPedido(db, dados, new Date(), rascunho.fotos);
+        rascunho = rascunhoVazio();
         estado.aba = STATUS.PENDENTE;
         avisar('Saída salva como pendente');
         location.replace('#/');
       }
     } catch (erro) {
-      // Nada é apagado: os campos continuam preenchidos para tentar de novo.
+      // Nada é apagado: campos e fotos continuam para tentar de novo.
       mostrarErro(mensagemDeErro(erro));
       botaoSalvar.disabled = false;
     }
   });
-
-  if (!valores.cliente) campoCliente.focus();
 }
 
 /* ---------------- Detalhes ---------------- */
@@ -246,6 +342,10 @@ async function telaDetalhes(vez, id) {
   const p = await obterPedido(db, id);
   if (vez !== rotaAtual) return;
   if (!p) return telaNaoEncontrado();
+  const fotos = await listarFotos(db, p);
+  if (vez !== rotaAtual) return;
+  const urls = fotos.map((f) => urlDe(f.blob));
+  const pendente = p.status === STATUS.PENDENTE;
 
   tela.innerHTML = `
     ${barra('Pedido', '#/')}
@@ -257,12 +357,101 @@ async function telaDetalhes(vez, id) {
         <div><dt>Saída</dt><dd>${esc(formatarDataHora(p.criadoEm))}</dd></div>
         <div><dt>Baixa</dt><dd>${esc(formatarDataHora(p.baixadoEm))}</dd></div>
       </dl>
+
+      <h3 class="subtitulo">Fotos (${fotos.length})</h3>
+      ${fotos.length ? `
+        <div class="grade-fotos">
+          ${fotos.map((f, i) => `
+            <div class="foto-item">
+              <button type="button" class="abrir-foto" data-abrir="${i}" aria-label="Ampliar foto ${i + 1}">
+                <img src="${urls[i]}" alt="Foto ${i + 1}">
+              </button>
+              <button type="button" class="remover-foto" data-remover="${esc(f.id)}" aria-label="Remover foto ${i + 1}">🗑</button>
+            </div>`).join('')}
+        </div>` : '<p class="apagado">Nenhuma foto.</p>'}
+      <div id="anexar" class="anexar">
+        <span class="rotulo">Anexar mais fotos</span>
+        ${botoesFoto()}
+      </div>
+
       <div class="acoes">
+        ${pendente ? '' : '<button type="button" id="desfazer" class="botao">↩️ Desfazer baixa</button>'}
         <a class="botao" href="#/pedido/${encodeURIComponent(p.id)}/editar">✏️ Editar cliente / descrição</a>
         <button type="button" id="excluir" class="botao perigo-contorno">🗑️ Excluir pedido</button>
       </div>
-    </section>`;
+    </section>
+    ${pendente ? `
+      <div class="acoes-rodape">
+        <button type="button" id="baixa" class="botao sucesso grande">✓ Dar Baixa (OK)</button>
+      </div>` : ''}`;
 
+  const recarregar = () => { if (vez === rotaAtual) rotear(); };
+
+  // Ampliar e remover fotos
+  tela.querySelector('.grade-fotos')?.addEventListener('click', async (e) => {
+    const abrir = e.target.closest('[data-abrir]');
+    if (abrir) return abrirVisualizador(urls, Number(abrir.dataset.abrir));
+    const remover = e.target.closest('[data-remover]');
+    if (!remover) return;
+    if (!(await confirmar('Remover esta foto do pedido? Isso não pode ser desfeito.', { titulo: 'Remover foto', ok: 'Remover', perigo: true }))) return;
+    try {
+      await removerFoto(db, p.id, remover.dataset.remover);
+      avisar('Foto removida');
+      recarregar();
+    } catch (erro) {
+      avisar(mensagemDeErro(erro), 'erro', 5000);
+    }
+  });
+
+  // Anexar fotos depois
+  const anexar = tela.querySelector('#anexar');
+  ligarBotoesFoto(anexar, {
+    aoIniciar: () => anexar.classList.add('ocupado'),
+    aoConcluir: async (prontas) => {
+      anexar.classList.remove('ocupado');
+      if (!prontas.length) return;
+      const n = prontas.length;
+      if (!(await confirmar(`Anexar ${n} foto${n > 1 ? 's' : ''} a este pedido?`, { ok: 'Anexar' }))) return;
+      try {
+        await adicionarFotos(db, p.id, prontas);
+        avisar(n > 1 ? `${n} fotos anexadas` : 'Foto anexada');
+        recarregar();
+      } catch (erro) {
+        avisar(mensagemDeErro(erro), 'erro', 6000);
+      }
+    },
+  });
+
+  // Dar baixa
+  tela.querySelector('#baixa')?.addEventListener('click', async () => {
+    const ok = await confirmar(
+      `Confirmar a baixa do pedido de “${p.cliente}”? Faça isso depois de lançar a saída no sistema.`,
+      { titulo: 'Dar baixa', ok: '✓ Dar Baixa', sucesso: true },
+    );
+    if (!ok) return;
+    try {
+      await darBaixa(db, p.id);
+      avisar('✓ Baixa registrada com sucesso');
+      location.replace('#/');
+    } catch (erro) {
+      avisar(mensagemDeErro(erro), 'erro', 5000);
+    }
+  });
+
+  // Desfazer baixa
+  tela.querySelector('#desfazer')?.addEventListener('click', async () => {
+    const ok = await confirmar('Desfazer a baixa? O pedido volta para Pendentes.', { titulo: 'Desfazer baixa', ok: 'Desfazer' });
+    if (!ok) return;
+    try {
+      await desfazerBaixa(db, p.id);
+      avisar('Baixa desfeita. Pedido voltou para Pendentes.', 'info');
+      recarregar();
+    } catch (erro) {
+      avisar(mensagemDeErro(erro), 'erro', 5000);
+    }
+  });
+
+  // Excluir
   tela.querySelector('#excluir').addEventListener('click', async () => {
     const ok = await confirmar(
       `Excluir o pedido de “${p.cliente}”? As fotos dele também serão apagadas. Isso não pode ser desfeito.`,
@@ -283,6 +472,69 @@ function telaNaoEncontrado() {
   tela.innerHTML = `
     ${barra('Pedido', '#/')}
     <div class="vazio grande-margem">Pedido não encontrado. Ele pode ter sido excluído.</div>`;
+}
+
+/* ---------------- Visualizador de fotos (tela cheia) ---------------- */
+
+const visualizador = document.getElementById('visualizador');
+
+function abrirVisualizador(urls, inicio) {
+  let atual = inicio;
+  visualizador.innerHTML = `
+    <div class="vis-area"><img alt=""></div>
+    <div class="vis-topo">
+      <span class="vis-contador"></span>
+      <button type="button" class="vis-botao" data-acao="fechar" aria-label="Fechar">✕</button>
+    </div>
+    ${urls.length > 1 ? `
+      <button type="button" class="vis-botao vis-anterior" data-acao="anterior" aria-label="Foto anterior">‹</button>
+      <button type="button" class="vis-botao vis-proxima" data-acao="proxima" aria-label="Próxima foto">›</button>` : ''}
+    <p class="vis-dica">Toque na foto para ampliar</p>`;
+  const area = visualizador.querySelector('.vis-area');
+  const img = area.querySelector('img');
+  const contador = visualizador.querySelector('.vis-contador');
+
+  const mostrar = (i) => {
+    atual = (i + urls.length) % urls.length;
+    area.classList.remove('ampliada');
+    img.src = urls[atual];
+    contador.textContent = `${atual + 1} / ${urls.length}`;
+  };
+
+  // Toque na foto: alterna entre "caber na tela" e "ampliada" (arrastar para ver os detalhes).
+  img.addEventListener('click', (e) => {
+    const ampliar = !area.classList.contains('ampliada');
+    const rx = e.offsetX / img.clientWidth;
+    const ry = e.offsetY / img.clientHeight;
+    area.classList.toggle('ampliada', ampliar);
+    if (ampliar) {
+      area.scrollLeft = rx * area.scrollWidth - area.clientWidth / 2;
+      area.scrollTop = ry * area.scrollHeight - area.clientHeight / 2;
+    }
+  });
+
+  // Deslizar para os lados troca de foto (quando não está ampliada).
+  let inicioX = null;
+  area.addEventListener('touchstart', (e) => { inicioX = e.touches.length === 1 ? e.touches[0].clientX : null; }, { passive: true });
+  area.addEventListener('touchend', (e) => {
+    if (inicioX === null || area.classList.contains('ampliada') || urls.length < 2) return;
+    const dx = e.changedTouches[0].clientX - inicioX;
+    if (Math.abs(dx) > 60) mostrar(atual + (dx < 0 ? 1 : -1));
+    inicioX = null;
+  });
+
+  visualizador.onclick = (e) => {
+    const acao = e.target.closest('[data-acao]')?.dataset.acao;
+    if (acao === 'fechar') visualizador.close();
+    if (acao === 'anterior') mostrar(atual - 1);
+    if (acao === 'proxima') mostrar(atual + 1);
+  };
+  mostrar(inicio);
+  visualizador.showModal();
+}
+
+function fecharVisualizador() {
+  if (visualizador.open) visualizador.close();
 }
 
 iniciar();

@@ -23,7 +23,16 @@ Uso principal: Chrome no Android, instalado na tela inicial.
 - **Modelo de dados (DB `controle-saidas`, versão 1):**
   - store `pedidos` (keyPath `id`): `{ id, cliente, descricao, status: 'pendente'|'baixado',
     criadoEm, baixadoEm|null, atualizadoEm, fotoIds: [] }` — datas em ISO (UTC).
-  - store `fotos` (keyPath `id`, índice `pedidoId`): usado a partir da etapa 2.
+  - store `fotos` (keyPath `id`, índice `pedidoId`): `{ id, pedidoId, blob, miniatura,
+    largura, altura, criadoEm }`. A ordem das fotos é a de `pedido.fotoIds`.
+- **Fotos:** comprimidas no aparelho (`js/fotos.js`, canvas) para largura máx. 1280px,
+  JPEG 0.75 (regra literal: limita a *largura*; foto em pé fica 1280×~1707). Miniatura
+  240px JPEG 0.7 só para a lista. Guardadas como Blob (não base64) no IndexedDB.
+- Pedido + fotos são gravados na **mesma transação** (ou tudo, ou nada).
+- Fotos do rascunho (ainda não salvas) podem ser tiradas sem confirmação; fotos já salvas
+  só com confirmação. Anexar fotos a um pedido salvo também pede confirmação.
+- **Baixa:** `darBaixa` recusa pedido já baixado (preserva a data original);
+  `desfazerBaixa` volta para pendente e limpa `baixadoEm`. Após dar baixa, volta para a lista.
 - **IDs:** UUID v4 (`novoId()`), com alternativa via `crypto.getRandomValues` porque
   `crypto.randomUUID` não existe em HTTP (teste pelo IP do PC no Wi-Fi).
 - **Busca:** dentro da aba atual, sem diferenciar maiúsculas/acentos, todas as palavras
@@ -41,7 +50,8 @@ Uso principal: Chrome no Android, instalado na tela inicial.
 ## Estrutura
 - `index.html`, `css/style.css`
 - `js/app.js` (telas/rotas), `js/ui.js` (diálogo, aviso, escape), `js/db.js` (IndexedDB),
-  `js/pedidos.js` (regras puras: validação, busca, ordem, datas), `js/version.js`
+  `js/pedidos.js` (regras puras: validação, busca, ordem, datas), `js/fotos.js` (compressão),
+  `js/version.js`
 - `tests/` (Vitest), `scripts/serve.mjs` (servidor local: `npm run serve`)
 
 ## Comandos

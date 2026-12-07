@@ -2,6 +2,18 @@
 
 Formato: versão — data — mudanças. Versões seguem `MAIOR.MENOR.CORREÇÃO`.
 
+## [0.2.0] — 2026-12-07
+### Etapa 2 — fotos e baixa
+- Fotos pela câmera ou galeria (várias de uma vez) na nova saída; comprimidas para até
+  1280px de largura em JPEG 0.75, com miniatura de 240px para a lista.
+- Pedido e fotos são gravados juntos: se der erro, nada fica pela metade e o formulário continua preenchido.
+- Miniatura da primeira foto no card da lista.
+- Detalhes: fotos em tamanho maior; toque abre em tela cheia, toque de novo amplia;
+  deslizar ou setas trocam de foto.
+- Anexar mais fotos depois e remover foto (ambos com confirmação).
+- Botão grande "Dar Baixa (OK)" com confirmação e aviso de sucesso; "Desfazer baixa" com confirmação.
+- Banco continua na versão 1 (o store de fotos já existia) — sem migração.
+
 ## [0.1.0] — 2026-12-07
 ### Etapa 1 — cadastro e lista
 - Lista de pedidos com abas "Pendentes" (padrão) e "Baixados (OK)", com contadores.

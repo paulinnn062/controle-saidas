@@ -19,7 +19,8 @@ export function avisar(mensagem, tipo = 'sucesso', duracao = 2800) {
 }
 
 /** Caixa de confirmação com botões grandes. Resolve true se o usuário confirmar. */
-export function confirmar(mensagem, { titulo = '', ok = 'Confirmar', cancelar = 'Cancelar', perigo = false } = {}) {
+export function confirmar(mensagem, { titulo = '', ok = 'Confirmar', cancelar = 'Cancelar', perigo = false, sucesso = false } = {}) {
+  const estilo = perigo ? 'perigo' : sucesso ? 'sucesso' : 'primario';
   const dlg = document.getElementById('dialogo');
   dlg.innerHTML = `
     <form method="dialog" class="dialogo-conteudo">
@@ -27,7 +28,7 @@ export function confirmar(mensagem, { titulo = '', ok = 'Confirmar', cancelar = 
       <p>${esc(mensagem)}</p>
       <div class="dialogo-botoes">
         <button value="cancelar" class="botao" autofocus>${esc(cancelar)}</button>
-        <button value="ok" class="botao ${perigo ? 'perigo' : 'primario'}">${esc(ok)}</button>
+        <button value="ok" class="botao ${estilo}">${esc(ok)}</button>
       </div>
     </form>`;
   return new Promise((resolve) => {
