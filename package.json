@@ -1,0 +1,16 @@
+{
+  "name": "controle-saidas",
+  "version": "0.1.0",
+  "description": "PWA offline para registrar saídas manuais de mercadoria",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "serve": "node scripts/serve.mjs"
+  },
+  "devDependencies": {
+    "fake-indexeddb": "^6.2.9",
+    "vitest": "^5.1.2"
+  }
+}
