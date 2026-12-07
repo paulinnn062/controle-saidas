@@ -2,6 +2,16 @@
 
 Formato: versão — data — mudanças. Versões seguem `MAIOR.MENOR.CORREÇÃO`.
 
+## [0.3.0] — 2026-12-07
+### Etapa 3 — modo offline e instalação
+- `manifest.json` e ícones próprios: instala na tela inicial do Android e abre como app.
+- `service-worker.js`: guarda todos os arquivos do app; abre e funciona sem internet.
+- Aviso "Nova versão disponível — Atualizar" quando há publicação nova. Só recarrega quando
+  o usuário toca; se houver saída começada e não salva, pergunta antes.
+- Procura atualização sempre que o app volta para a tela.
+- Botão "Instalar" no topo da lista quando o Chrome permite instalar.
+- Atualizar apaga só o cache de arquivos antigo; os pedidos e fotos (IndexedDB) não são tocados.
+
 ## [0.2.0] — 2026-12-07
 ### Etapa 2 — fotos e baixa
 - Fotos pela câmera ou galeria (várias de uma vez) na nova saída; comprimidas para até

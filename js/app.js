@@ -7,6 +7,7 @@ import {
 import { STATUS, filtrarPedidos, contarPorStatus, formatarDataHora } from './pedidos.js';
 import { comprimirFoto } from './fotos.js';
 import { esc, avisar, confirmar, mensagemDeErro } from './ui.js';
+import { iniciarServiceWorker, instalacao } from './atualizacao.js';
 
 const tela = document.getElementById('tela');
 let db = null;
@@ -33,7 +34,15 @@ function liberarUrls() {
   urlsAtivas.clear();
 }
 
+const temRascunho = () =>
+  Boolean(rascunho.cliente.trim() || rascunho.descricao.trim() || rascunho.fotos.length);
+
 async function iniciar() {
+  iniciarServiceWorker({ temRascunho });
+  window.addEventListener('instalacao-mudou', () => {
+    const botao = document.getElementById('instalar');
+    if (botao) botao.hidden = !instalacao.disponivel;
+  });
   try {
     db = await abrirDB();
   } catch (e) {
@@ -142,7 +151,9 @@ async function telaLista(vez) {
   const cont = contarPorStatus(todos);
 
   tela.innerHTML = `
-    ${barra('Controle de Saídas', null, `<span class="versao">v${esc(APP_VERSION)}</span>`)}
+    ${barra('Controle de Saídas', null, `
+      <button type="button" id="instalar" class="botao instalar" ${instalacao.disponivel ? '' : 'hidden'}>⬇ Instalar</button>
+      <span class="versao">v${esc(APP_VERSION)}</span>`)}
     <nav class="abas" role="tablist">
       <button role="tab" data-aba="${STATUS.PENDENTE}">Pendentes <span class="contador">${cont.pendente}</span></button>
       <button role="tab" data-aba="${STATUS.BAIXADO}">Baixados (OK) <span class="contador">${cont.baixado}</span></button>
@@ -173,6 +184,8 @@ async function telaLista(vez) {
     }
     lista.innerHTML = itens.map((p) => cardPedido(p, urlsMini.get(p.id))).join('');
   };
+
+  tela.querySelector('#instalar').addEventListener('click', () => instalacao.pedir());
 
   abas.forEach((b) => b.addEventListener('click', () => {
     estado.aba = b.dataset.aba;

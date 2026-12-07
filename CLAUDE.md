@@ -14,9 +14,10 @@ Uso principal: Chrome no Android, instalado na tela inicial.
 - **Erro ao salvar não perde o que foi digitado:** o formulário só é limpo após sucesso.
 - **Toda alteração/remoção pede confirmação** (editar, remover foto, excluir, desfazer baixa).
 - **Sem dados reais de clientes** no código, testes ou exemplos (usar nomes fictícios).
-- **Versão:** a cada publicação, aumentar `js/version.js`, `package.json` e o nome do cache
-  do service worker, e registrar no `CHANGELOG.md`. O teste `versao.test.js` confere
-  que versão do app, package.json e CHANGELOG estão iguais.
+- **Versão:** a cada publicação, aumentar `js/version.js`, `package.json` e `VERSAO` em
+  `service-worker.js`, e registrar no `CHANGELOG.md`. O teste `versao.test.js` confere
+  que as quatro estão iguais e que todo arquivo de `js/`, `css/` e `icons/` está em
+  `ARQUIVOS` do service worker (arquivo novo = incluir lá).
 - Rodar `npm test` antes de dizer que algo está pronto. Um commit por etapa que funcionar.
 
 ## Decisões
@@ -44,7 +45,21 @@ Uso principal: Chrome no Android, instalado na tela inicial.
 - **Confirmações** usam `<dialog>` próprio (botões grandes), não `window.confirm`.
 - **Backup (etapa 4):** um `.json` só com pendentes e fotos em base64; importação ignora IDs
   que já existem (não sobrescreve) e mostra resumo. Botão Compartilhar (Web Share) + download.
-- **Atualização (etapa 3):** faixa "Nova versão disponível"; só recarrega quando o usuário toca.
+- **Offline (service worker clássico, `service-worker.js`):** pré-cache de todos os arquivos
+  no install (com `cache: 'reload'` para não pegar cache HTTP velho do GitHub Pages);
+  cache-first; navegação => `index.html` do cache. Caminhos relativos (`./`) porque o site
+  fica em `/controle-saidas/`. No activate apaga só caches `controle-saidas-*` antigos.
+- **Atualização:** sem `skipWaiting` automático. A página (`js/atualizacao.js`) mostra a faixa
+  "Nova versão (vX) disponível — Atualizar"; ao tocar envia `ATUALIZAR` ao SW e recarrega no
+  `controllerchange`. Se houver rascunho não salvo, pede confirmação. Procura atualização
+  quando o app volta a ficar visível.
+- **Instalar:** botão "⬇ Instalar" na lista via `beforeinstallprompt` (some se não disponível).
+- **Ícones:** gerados por `node scripts/gerar-icones.mjs` (PNG sem dependências).
+
+## Publicação (GitHub Pages)
+- Repositório `paulinnn062/controle-saidas`, Pages a partir de `main` / root, com `.nojekyll`.
+- Site: https://paulinnn062.github.io/controle-saidas/
+- Publicar = `npm test` passando, versão aumentada, commit e `git push`.
 - Testes: Vitest + fake-indexeddb (lógica e banco). Telas verificadas manualmente no navegador.
 
 ## Estrutura
