@@ -6,6 +6,7 @@ import {
 } from './db.js';
 import { STATUS, filtrarPedidos, contarPorStatus, formatarDataHora } from './pedidos.js';
 import { comprimirFoto } from './fotos.js';
+import { cameraDisponivel, abrirCamera, fecharCamera } from './camera.js';
 import { esc, avisar, confirmar, mensagemDeErro } from './ui.js';
 import { iniciarServiceWorker, instalacao } from './atualizacao.js';
 import { icone } from './icones.js';
@@ -74,6 +75,7 @@ async function rotear() {
   const partes = (location.hash || '#/').replace(/^#\/?/, '').split('/');
   const id = partes[1] ? decodeURIComponent(partes[1]) : null;
   fecharVisualizador();
+  fecharCamera();
   liberarUrls();
   window.scrollTo(0, 0);
   try {
@@ -110,9 +112,15 @@ function seloStatus(status) {
 /* ---------------- Seleção e compressão de fotos ---------------- */
 
 function botoesFoto() {
+  // Câmera do app (modo sequência) quando possível; a câmera do Android fica como alternativa
+  // (input escondido, aberto pelo botão "Câmera do celular" dentro da câmera do app).
+  const camera = cameraDisponivel()
+    ? `<button type="button" class="botao" data-camera>${icone('camera')} Câmera</button>
+       <input type="file" accept="image/*" capture="environment" hidden data-entrada-foto data-camera-celular>`
+    : `<label class="botao"><input type="file" accept="image/*" capture="environment" hidden data-entrada-foto>${icone('camera')} Câmera</label>`;
   return `
     <div class="botoes-foto">
-      <label class="botao"><input type="file" accept="image/*" capture="environment" hidden data-entrada-foto>${icone('camera')} Câmera</label>
+      ${camera}
       <label class="botao"><input type="file" accept="image/*" multiple hidden data-entrada-foto>${icone('galeria')} Galeria</label>
     </div>
     <p class="progresso-fotos" data-progresso hidden></p>`;
@@ -124,6 +132,13 @@ function botoesFoto() {
  */
 function ligarBotoesFoto(raiz, { aoIniciar, aoConcluir }) {
   const progresso = raiz.querySelector('[data-progresso]');
+  raiz.querySelector('[data-camera]')?.addEventListener('click', async () => {
+    const celular = raiz.querySelector('[data-camera-celular]');
+    const prontas = await abrirCamera({ usarCameraDoCelular: () => celular.click() });
+    if (!prontas.length) return;
+    aoIniciar?.();
+    await aoConcluir(prontas);
+  });
   raiz.querySelectorAll('[data-entrada-foto]').forEach((entrada) => {
     entrada.addEventListener('change', async () => {
       const arquivos = [...entrada.files];

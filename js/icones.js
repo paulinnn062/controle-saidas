@@ -17,6 +17,7 @@ const DESENHOS = {
   voltar: '<path d="M14.5 5L7.5 12l7 7"/>',
   avancar: '<path d="M9.5 5l7 7-7 7"/>',
   fechar: '<path d="M6 6l12 12M18 6L6 18"/>',
+  lanterna: '<path d="M8 3.5h8l-1.5 5h-5z"/><path d="M9.5 8.5h5V20.5h-5z"/><path d="M12 12.5v3"/>',
   busca: '<circle cx="10.5" cy="10.5" r="6"/><path d="M15 15l5 5"/>',
   escudo: '<path d="M12 3.5l7.5 2.8v5.6c0 4.6-3.2 7.6-7.5 8.6-4.3-1-7.5-4-7.5-8.6V6.3z"/><path d="M8.8 12l2.3 2.3 4.2-4.4"/>',
 };

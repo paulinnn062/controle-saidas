@@ -17,7 +17,14 @@ export function calcularDimensoes(largura, altura, max = LARGURA_MAXIMA) {
  * { blob: JPEG até 1280px, miniatura: JPEG 240px, largura, altura }.
  */
 export async function comprimirFoto(arquivo) {
-  const fonte = await carregarImagem(arquivo);
+  return comprimirFonte(await carregarImagem(arquivo));
+}
+
+/**
+ * Mesmo resultado de comprimirFoto, a partir de uma imagem já decodificada
+ * (ImageBitmap, canvas ou <img>) — usado pela câmera do app. Fecha o ImageBitmap no fim.
+ */
+export async function comprimirFonte(fonte) {
   try {
     const grande = await desenhar(fonte, LARGURA_MAXIMA, QUALIDADE);
     const mini = await desenhar(fonte, LARGURA_MINIATURA, QUALIDADE_MINIATURA);

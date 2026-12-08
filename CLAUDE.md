@@ -45,6 +45,11 @@ Uso principal: Chrome no Android, instalado na tela inicial.
 - **Visualizador de fotos:** zoom próprio (pinça 1x–5x, arraste, toque duplo 2,5x, botão "Ajustar";
   `touch-action: none` para o Chrome não ampliar a página). Toque simples não faz nada.
   Deslizar troca de foto só sem zoom.
+- **Câmera (desde 1.3.0):** a câmera do Android demora na tela de confirmar (OK), então o botão
+  "Câmera" abre câmera própria (`getUserMedia`, pede até 3840×2160) em modo sequência: captura o
+  quadro do vídeo na hora e comprime com `comprimirFonte`. Alternativa "Câmera do celular" (input
+  com `capture`) para pouca luz. Sem `getUserMedia`/HTTPS, o botão volta a ser o input nativo.
+  Fechar com fotos = confirmação para descartar; voltar do Android = mesmo que fechar.
 - **Confirmações** usam `<dialog>` próprio (botões grandes), não `window.confirm`.
 - **Backup (`js/backup.js`, tela `#/backup`):** arquivo JSON
   `{ app: 'controle-saidas-backup', formato: 1, versaoApp, exportadoEm, pedidos: [...] }`,
@@ -89,7 +94,7 @@ Uso principal: Chrome no Android, instalado na tela inicial.
 - `index.html`, `css/style.css`
 - `js/app.js` (telas/rotas), `js/ui.js` (diálogo, aviso, escape), `js/db.js` (IndexedDB),
   `js/pedidos.js` (regras puras: validação, busca, ordem, datas), `js/fotos.js` (compressão),
-  `js/backup.js` (exportar/importar), `js/zoom.js` (cálculo do zoom das fotos), `js/atualizacao.js` (service worker, aviso, instalar),
+  `js/backup.js` (exportar/importar), `js/zoom.js` (cálculo do zoom das fotos), `js/camera.js` (câmera do app), `js/atualizacao.js` (service worker, aviso, instalar),
   `js/version.js`, `service-worker.js`, `manifest.json`, `icons/`
 - Dica de desenvolvimento: com o service worker ativo, o navegador usa os arquivos do cache.
   Para ver mudanças locais sem subir versão, desregistrar o SW (DevTools → Application).

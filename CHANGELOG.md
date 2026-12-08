@@ -2,6 +2,16 @@
 
 Formato: versão — data — mudanças. Versões seguem `MAIOR.MENOR.CORREÇÃO`.
 
+## [1.3.0] — 2026-12-07
+### Câmera dentro do app (modo sequência)
+- "Câmera" abre um visor dentro do app: cada toque no disparador tira a foto na hora, sem a tela
+  de confirmação (OK) da câmera do Android, e dá para tirar várias seguidas. Miniaturas e contador
+  embaixo; "Concluir" leva todas para o pedido.
+- Lanterna (quando o celular permite). Fechar com fotos tiradas pede confirmação para descartar.
+- "Câmera do celular" continua disponível (abre a câmera do Android, como antes), para lugares
+  escuros ou quando precisar da qualidade máxima. "Galeria" não mudou.
+- As fotos não vão para a galeria do celular. Nenhuma mudança nos dados.
+
 ## [1.2.0] — 2026-12-07
 ### Zoom das fotos
 - Foto em tela cheia com zoom livre: pinça com dois dedos (de 1x até 5x), no ponto entre os dedos;
