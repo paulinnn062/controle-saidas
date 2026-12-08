@@ -43,7 +43,7 @@ function contarFotos() {
 describe('banco', () => {
   it('cria os stores na versão atual', () => {
     expect(db.version).toBe(DB_VERSAO);
-    expect([...db.objectStoreNames].sort()).toEqual(['fotos', 'pedidos']);
+    expect([...db.objectStoreNames].sort()).toEqual(['fotos', 'meta', 'pedidos']);
   });
 
   it('reabrir o banco mantém os dados', async () => {
@@ -51,6 +51,52 @@ describe('banco', () => {
     db.close();
     db = await abrirDB(nomeBanco);
     expect(await listarPedidos(db)).toHaveLength(1);
+  });
+});
+
+describe('número curto', () => {
+  it('numera em sequência a partir de 1', async () => {
+    const a = await criarPedido(db, { cliente: 'Cliente Um' });
+    const b = await criarPedido(db, { cliente: 'Cliente Dois' });
+    expect([a.numero, b.numero]).toEqual([1, 2]);
+    expect((await obterPedido(db, b.id)).numero).toBe(2);
+  });
+
+  it('não reaproveita o número de um pedido excluído', async () => {
+    await criarPedido(db, { cliente: 'Cliente Um' });
+    const b = await criarPedido(db, { cliente: 'Cliente Dois' });
+    await excluirPedido(db, b.id);
+    const c = await criarPedido(db, { cliente: 'Cliente Três' });
+    expect(c.numero).toBe(3);
+  });
+
+  it('se falhar ao salvar, não gasta o número', async () => {
+    await expect(criarPedido(db, { cliente: 'Com foto ruim' }, new Date(), [{ blob: 'x' }])).rejects.toThrow();
+    expect((await criarPedido(db, { cliente: 'Cliente Ok' })).numero).toBe(1);
+  });
+
+  it('migração da versão 1 numera os pedidos antigos pela data de saída e não perde nada', async () => {
+    const nome = `migracao-${++contador}`;
+    const v1 = await abrirDB(nome, 1);
+    await new Promise((resolve, reject) => {
+      const t = v1.transaction(['pedidos', 'fotos'], 'readwrite');
+      const base = { descricao: 'Descrição antiga', status: 'pendente', baixadoEm: null, fotoIds: ['f1'] };
+      t.objectStore('pedidos').put({ ...base, id: 'b', cliente: 'Cliente Novo', criadoEm: '2026-12-05T10:00:00.000Z', atualizadoEm: '2026-12-05T10:00:00.000Z' });
+      t.objectStore('pedidos').put({ ...base, id: 'a', cliente: 'Cliente Antigo', criadoEm: '2026-12-01T10:00:00.000Z', atualizadoEm: '2026-12-01T10:00:00.000Z', status: 'baixado', baixadoEm: '2026-12-02T10:00:00.000Z' });
+      t.objectStore('fotos').put({ id: 'f1', pedidoId: 'a', blob: new Blob(['x']), criadoEm: '2026-12-01T10:00:00.000Z' });
+      t.oncomplete = resolve;
+      t.onerror = () => reject(t.error);
+    });
+    v1.close();
+
+    const v2 = await abrirDB(nome);
+    const antigo = await obterPedido(v2, 'a');
+    const novo = await obterPedido(v2, 'b');
+    expect(antigo).toMatchObject({ numero: 1, cliente: 'Cliente Antigo', status: 'baixado', baixadoEm: '2026-12-02T10:00:00.000Z', fotoIds: ['f1'] });
+    expect(novo).toMatchObject({ numero: 2, cliente: 'Cliente Novo', descricao: 'Descrição antiga' });
+    expect(await listarFotos(v2, antigo)).toHaveLength(1);
+    expect((await criarPedido(v2, { cliente: 'Depois da migração' })).numero).toBe(3);
+    v2.close();
   });
 });
 

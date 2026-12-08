@@ -31,8 +31,19 @@ function dataDeOrdem(p) {
   return (p.status === STATUS.BAIXADO && p.baixadoEm) || p.criadoEm || '';
 }
 
+/** Número curto do pedido: 14 -> "#014". Sem número -> "". */
+export function formatarNumero(numero) {
+  return Number.isInteger(numero) && numero > 0 ? `#${String(numero).padStart(3, '0')}` : '';
+}
+
+/** Formas do número aceitas na busca: "#014", "014", "#14" e "14". */
+function textoDoNumero(numero) {
+  if (!formatarNumero(numero)) return '';
+  return `${formatarNumero(numero)} #${numero} ${String(numero).padStart(3, '0')}`;
+}
+
 /**
- * Filtra por status e busca (todas as palavras precisam aparecer em cliente ou descrição)
+ * Filtra por status e busca (todas as palavras precisam aparecer no número, cliente ou descrição)
  * e ordena do mais recente para o mais antigo.
  */
 export function filtrarPedidos(lista, { status, busca = '' } = {}) {
@@ -41,7 +52,7 @@ export function filtrarPedidos(lista, { status, busca = '' } = {}) {
     .filter((p) => !status || p.status === status)
     .filter((p) => {
       if (!termos.length) return true;
-      const alvo = normalizar(`${p.cliente} ${p.descricao ?? ''}`);
+      const alvo = normalizar(`${textoDoNumero(p.numero)} ${p.cliente} ${p.descricao ?? ''}`);
       return termos.every((t) => alvo.includes(t));
     })
     .sort((a, b) => dataDeOrdem(b).localeCompare(dataDeOrdem(a)));

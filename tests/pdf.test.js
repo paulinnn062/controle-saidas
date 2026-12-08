@@ -60,6 +60,12 @@ describe('PDF das saídas', () => {
     expect(t.match(/\/Subtype \/Image/g)).toHaveLength(9);
   });
 
+  it('mostra o número curto na capa e no título do pedido', () => {
+    const t = latin1(montarPdfSaidas([{ ...pedido('Cliente A'), numero: 14 }, { ...pedido('Cliente B'), numero: 7 }]));
+    expect(t).toContain('(#014 Cliente A) Tj');
+    expect(t).toContain(paraWinAnsi('(#007 · Cliente B) Tj'));
+  });
+
   it('recusa lista vazia', () => {
     expect(() => montarPdfSaidas([])).toThrow();
   });

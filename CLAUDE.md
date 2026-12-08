@@ -21,9 +21,15 @@ Uso principal: Chrome no Android, instalado na tela inicial.
 - Rodar `npm test` antes de dizer que algo está pronto. Um commit por etapa que funcionar.
 
 ## Decisões
-- **Modelo de dados (DB `controle-saidas`, versão 1):**
-  - store `pedidos` (keyPath `id`): `{ id, cliente, descricao, status: 'pendente'|'baixado',
-    criadoEm, baixadoEm|null, atualizadoEm, fotoIds: [] }` — datas em ISO (UTC).
+- **Modelo de dados (DB `controle-saidas`, versão 2):**
+  - store `pedidos` (keyPath `id`, índices `status`, `criadoEm`, `numero` único): `{ id, numero,
+    cliente, descricao, status: 'pendente'|'baixado', criadoEm, baixadoEm|null, atualizadoEm,
+    fotoIds: [] }` — datas em ISO (UTC).
+  - store `meta` (keyPath `chave`, desde v2): `{ chave: 'ultimoNumero', valor }`.
+  - **Número curto (desde 1.6.0):** `numero` inteiro, mostrado como `#014` (`formatarNumero`).
+    Dado na criação, na mesma transação (`proximoNumero`); nunca reaproveitado (excluir não
+    libera). A migração 2 numerou os pedidos antigos pela data de saída (mais antigo = 1).
+    Busca aceita `14`, `#14`, `014`, `#014`.
   - store `fotos` (keyPath `id`, índice `pedidoId`): `{ id, pedidoId, blob, miniatura,
     largura, altura, criadoEm }`. A ordem das fotos é a de `pedido.fotoIds`.
 - **Fotos:** comprimidas no aparelho (`js/fotos.js`, canvas) para largura máx. 1920px,
@@ -59,11 +65,14 @@ Uso principal: Chrome no Android, instalado na tela inicial.
 - **Confirmações** usam `<dialog>` próprio (botões grandes), não `window.confirm`.
 - **Backup (`js/backup.js`, tela `#/backup`):** arquivo JSON
   `{ app: 'controle-saidas-backup', formato: 1, versaoApp, exportadoEm, pedidos: [...] }`,
-  só pedidos **pendentes**, cada um com `fotos: [{ tipo, largura, altura, criadoEm, dados(base64), miniatura(base64) }]`.
+  só pedidos **pendentes** (com `numero`, campo opcional desde 1.6.0 — por isso `formato`
+  continua 1: versões antigas só ignoram o campo), cada um com `fotos: [{ tipo, largura, altura, criadoEm, dados(base64), miniatura(base64) }]`.
   Se o formato mudar, aumentar `FORMATO` e manter a leitura dos formatos antigos.
 - **Importar:** a identidade é o `id` do pedido. ID existente => ignorado (nunca duplica nem
   sobrescreve). Cada pedido é gravado inteiro numa transação. Fotos importadas recebem IDs novos.
   Pedido inválido (sem cliente/data/status, base64 quebrado) é pulado e contado no resumo.
+  Número: mantém o do backup se estiver livre no aparelho; se já for usado (ou não vier),
+  recebe o próximo livre.
 - **Compartilhar:** fluxo em dois toques ("Gerar backup" → "Compartilhar"), porque o
   `navigator.share` exige toque recente. O Chrome Android recusa `.json` com
   "NotAllowedError: Permission denied" **mesmo com `canShare` retornando true** (visto em

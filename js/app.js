@@ -4,7 +4,7 @@ import {
   abrirDB, criarPedido, listarPedidos, obterPedido, atualizarPedido, excluirPedido,
   adicionarFotos, removerFoto, listarFotos, obterMiniaturas, darBaixa, desfazerBaixa,
 } from './db.js';
-import { STATUS, filtrarPedidos, contarPorStatus, formatarDataHora } from './pedidos.js';
+import { STATUS, filtrarPedidos, contarPorStatus, formatarDataHora, formatarNumero } from './pedidos.js';
 import { comprimirFoto, fotoParaPdf } from './fotos.js';
 import { montarPdfSaidas, nomeDoPdf } from './pdf.js';
 import { cameraDisponivel, abrirCamera, fecharCamera } from './camera.js';
@@ -108,6 +108,12 @@ function barra(titulo, voltarPara = null, extra = '') {
     </header>`;
 }
 
+/** Número curto antes do nome do cliente ("#014"). */
+function numeroHtml(p) {
+  const n = formatarNumero(p.numero);
+  return n ? `<span class="numero">${n}</span> ` : '';
+}
+
 function seloStatus(status) {
   return status === STATUS.BAIXADO
     ? '<span class="selo ok">Baixado</span>'
@@ -195,7 +201,7 @@ async function telaLista(vez) {
       </nav>
       <label class="busca">
         ${icone('busca', { tamanho: 20 })}
-        <input id="busca" type="search" placeholder="Buscar cliente ou descrição"
+        <input id="busca" type="search" placeholder="Buscar nº, cliente ou descrição"
                autocomplete="off" enterkeyhint="search" aria-label="Buscar" value="${esc(estado.busca)}">
       </label>
     </div>
@@ -248,7 +254,7 @@ function cardPedido(p, urlMiniatura) {
       <a class="card ${p.status}" href="#/pedido/${encodeURIComponent(p.id)}">
         ${mini}
         <div class="card-info">
-          <strong class="cliente">${esc(p.cliente)}</strong>
+          <strong class="cliente">${numeroHtml(p)}${esc(p.cliente)}</strong>
           <p class="resumo">${p.descricao ? esc(p.descricao) : '<span class="apagado">Sem descrição</span>'}</p>
           <div class="card-rodape">
             <span class="dado">${icone('relogio', { tamanho: 15 })}${esc(formatarDataHora(data))}</span>
@@ -398,11 +404,11 @@ async function telaDetalhes(vez, id) {
   const pendente = p.status === STATUS.PENDENTE;
 
   tela.innerHTML = `
-    ${barra('Pedido', '#/')}
+    ${barra(formatarNumero(p.numero) ? `Pedido ${formatarNumero(p.numero)}` : 'Pedido', '#/')}
     <section class="detalhes ${p.status}">
       <div class="cabecalho-pedido">
         ${seloStatus(p.status)}
-        <h2 class="cliente-grande">${esc(p.cliente)}</h2>
+        <h2 class="cliente-grande">${numeroHtml(p)}${esc(p.cliente)}</h2>
         <p class="descricao-completa">${p.descricao ? esc(p.descricao) : '<span class="apagado">Sem descrição</span>'}</p>
       </div>
       <dl class="datas">
@@ -714,7 +720,7 @@ async function telaPdf(vez) {
           const fotos = [];
           for (const f of await listarFotos(db, p)) fotos.push(await fotoParaPdf(f.blob));
           nFotos += fotos.length;
-          itens.push({ cliente: p.cliente, descricao: p.descricao, criadoEm: p.criadoEm, fotos });
+          itens.push({ numero: p.numero, cliente: p.cliente, descricao: p.descricao, criadoEm: p.criadoEm, fotos });
         }
         const agora = new Date();
         const blob = new Blob([montarPdfSaidas(itens, { geradoEm: agora.toISOString() })], { type: 'application/pdf' });
@@ -759,7 +765,7 @@ function cardSelecao(p, urlMiniatura) {
       <button type="button" class="card pendente selecionavel" data-id="${esc(p.id)}" aria-pressed="false">
         ${mini}
         <div class="card-info">
-          <strong class="cliente">${esc(p.cliente)}</strong>
+          <strong class="cliente">${numeroHtml(p)}${esc(p.cliente)}</strong>
           <p class="resumo">${p.descricao ? esc(p.descricao) : '<span class="apagado">Sem descrição</span>'}</p>
           <div class="card-rodape">
             <span class="dado">${icone('relogio', { tamanho: 15 })}${esc(formatarDataHora(p.criadoEm))}</span>
@@ -831,7 +837,7 @@ async function infoArmazenamento() {
 
 function telaNaoEncontrado() {
   tela.innerHTML = `
-    ${barra('Pedido', '#/')}
+    ${barra(formatarNumero(p.numero) ? `Pedido ${formatarNumero(p.numero)}` : 'Pedido', '#/')}
     <div class="vazio grande-margem">Pedido não encontrado. Ele pode ter sido excluído.</div>`;
 }
 

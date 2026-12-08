@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
-  validarDados, normalizar, filtrarPedidos, contarPorStatus, formatarDataHora, novoId, STATUS,
+  validarDados, normalizar, filtrarPedidos, contarPorStatus, formatarDataHora, formatarNumero, novoId, STATUS,
 } from '../js/pedidos.js';
 
 // Dados fictícios — nunca usar clientes reais.
@@ -79,5 +79,23 @@ describe('outros utilitários', () => {
       Object.defineProperty(crypto, 'randomUUID', { value: original, configurable: true });
     }
     expect(novoId()).toMatch(formato);
+  });
+});
+
+describe('número curto', () => {
+  it('formata com 3 dígitos e #', () => {
+    expect(formatarNumero(14)).toBe('#014');
+    expect(formatarNumero(1234)).toBe('#1234');
+    expect(formatarNumero(undefined)).toBe('');
+    expect(formatarNumero(0)).toBe('');
+  });
+  it('busca pelo número em qualquer forma', () => {
+    const lista = [
+      { id: 'a', numero: 14, cliente: 'Cliente A', status: 'pendente', criadoEm: '2026-12-01T10:00:00Z' },
+      { id: 'b', numero: 7, cliente: 'Cliente B', status: 'pendente', criadoEm: '2026-12-02T10:00:00Z' },
+    ];
+    for (const busca of ['14', '#14', '014', '#014']) {
+      expect(filtrarPedidos(lista, { busca }).map((p) => p.id)).toEqual(['a']);
+    }
   });
 });

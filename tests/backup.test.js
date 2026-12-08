@@ -101,6 +101,43 @@ describe('importar', () => {
     expect(fotos.every((f) => f.pedidoId === p.id)).toBe(true);
   });
 
+  it('mantém o número do pedido quando está livre e os próximos continuam dali', async () => {
+    const origem = await novoBanco();
+    await criarPedido(origem, { cliente: 'Cliente Um' }, new Date('2026-12-01T10:00:00Z'));
+    const dois = await criarPedido(origem, { cliente: 'Cliente Dois' }, new Date('2026-12-02T10:00:00Z'));
+    const { dados } = await exportar(origem);
+    expect(dados.pedidos.map((p) => p.numero)).toEqual([1, 2]);
+
+    const destino = await novoBanco();
+    await importarBackup(destino, dados);
+    expect((await obterPedido(destino, dois.id)).numero).toBe(2);
+    expect((await criarPedido(destino, { cliente: 'Cliente Três' })).numero).toBe(3);
+  });
+
+  it('número já usado no aparelho: o importado recebe o próximo livre', async () => {
+    const origem = await novoBanco();
+    const deFora = await criarPedido(origem, { cliente: 'Cliente de Outro Celular' }); // número 1
+    const { dados } = await exportar(origem);
+
+    const destino = await novoBanco();
+    const local = await criarPedido(destino, { cliente: 'Cliente Local' }); // também número 1
+    await importarBackup(destino, dados);
+    expect((await obterPedido(destino, local.id)).numero).toBe(1);
+    expect((await obterPedido(destino, deFora.id)).numero).toBe(2);
+  });
+
+  it('backup antigo (sem número) recebe números novos na importação', async () => {
+    const origem = await novoBanco();
+    const p = await criarPedido(origem, { cliente: 'Cliente Antigo' });
+    const { dados } = await exportar(origem);
+    delete dados.pedidos[0].numero;
+
+    const destino = await novoBanco();
+    await criarPedido(destino, { cliente: 'Cliente Local' });
+    await importarBackup(destino, dados);
+    expect((await obterPedido(destino, p.id)).numero).toBe(2);
+  });
+
   it('importar o mesmo arquivo duas vezes não duplica', async () => {
     const db = await novoBanco();
     await criarPedido(db, { cliente: 'Cliente Repetido' }, new Date(), [foto('1')]);

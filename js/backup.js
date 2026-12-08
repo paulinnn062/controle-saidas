@@ -1,6 +1,6 @@
 // Backup: exporta os pedidos PENDENTES (com fotos) em um único arquivo JSON e importa
 // esse arquivo sem duplicar nem sobrescrever pedidos que já existem.
-import { listarPedidos, listarFotos } from './db.js';
+import { listarPedidos, listarFotos, proximoNumero, registrarNumeroUsado } from './db.js';
 import { STATUS, novoId } from './pedidos.js';
 import { APP_VERSION } from './version.js';
 
@@ -38,8 +38,8 @@ export function nomeDoArquivo(agora = new Date(), extensao = 'json') {
 
 /** Só os campos do pedido que vão para o arquivo (sem fotoIds: as fotos vão junto). */
 function camposDoPedido(p) {
-  const { id, cliente, descricao, status, criadoEm, baixadoEm, atualizadoEm } = p;
-  return { id, cliente, descricao, status, criadoEm, baixadoEm, atualizadoEm };
+  const { id, numero, cliente, descricao, status, criadoEm, baixadoEm, atualizadoEm } = p;
+  return { id, numero, cliente, descricao, status, criadoEm, baixadoEm, atualizadoEm };
 }
 
 /**
@@ -136,6 +136,8 @@ function prepararPedido(bruto) {
   }
   const pedido = {
     id: bruto.id,
+    // Número curto (desde 1.6.0; campo opcional — backups antigos não têm). Decidido ao gravar.
+    numero: Number.isInteger(bruto.numero) && bruto.numero > 0 ? bruto.numero : null,
     cliente: bruto.cliente.trim(),
     descricao: ehTexto(bruto.descricao) ? bruto.descricao : '',
     status: bruto.status,
@@ -152,7 +154,7 @@ function prepararPedido(bruto) {
 /** Grava um pedido se o ID ainda não existir. Resolve 'importado' ou 'existente'. */
 function gravarSeNaoExiste(db, { pedido, fotos }) {
   return new Promise((resolve, reject) => {
-    const t = db.transaction(['pedidos', 'fotos'], 'readwrite');
+    const t = db.transaction(['pedidos', 'fotos', 'meta'], 'readwrite');
     let resultado = 'existente';
     t.oncomplete = () => resolve(resultado);
     t.onabort = () => reject(t.error || new Error('Falha ao gravar o pedido importado.'));
@@ -160,10 +162,20 @@ function gravarSeNaoExiste(db, { pedido, fotos }) {
     const r = pedidos.getKey(pedido.id);
     r.onsuccess = () => {
       if (r.result !== undefined) return; // já existe: não duplica nem sobrescreve
-      const storeFotos = t.objectStore('fotos');
-      for (const f of fotos) storeFotos.add(f);
-      pedidos.add(pedido);
-      resultado = 'importado';
+      const gravar = (numero) => {
+        const storeFotos = t.objectStore('fotos');
+        for (const f of fotos) storeFotos.add(f);
+        pedidos.add({ ...pedido, numero });
+        resultado = 'importado';
+      };
+      // Mantém o número do backup se ele estiver livre aqui; senão recebe o próximo.
+      if (!pedido.numero) { proximoNumero(t, gravar); return; }
+      const k = pedidos.index('numero').getKey(pedido.numero);
+      k.onsuccess = () => {
+        if (k.result !== undefined) { proximoNumero(t, gravar); return; }
+        registrarNumeroUsado(t, pedido.numero);
+        gravar(pedido.numero);
+      };
     };
   });
 }

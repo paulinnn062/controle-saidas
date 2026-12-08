@@ -4,7 +4,7 @@
 // codificação WinAnsi, que cobre os acentos do português) e fotos JPEG embutidas como estão.
 // Módulo puro (sem DOM): recebe as fotos já em bytes JPEG e devolve os bytes do PDF.
 
-import { formatarDataHora } from './pedidos.js';
+import { formatarDataHora, formatarNumero } from './pedidos.js';
 
 // A4 em pontos (1/72 pol.).
 export const PAGINA = Object.freeze({ largura: 595.28, altura: 841.89, margem: 40 });
@@ -193,7 +193,7 @@ function capa(esc, pedidos, geradoEm) {
   esc.separador();
   pedidos.forEach((p, i) => {
     esc.reservar(48);
-    esc.paragrafo(`${i + 1}. ${p.cliente}`, { tamanho: 14, negrito: true });
+    esc.paragrafo(`${formatarNumero(p.numero) || `${i + 1}.`} ${p.cliente}`, { tamanho: 14, negrito: true });
     const resumo = (p.descricao || 'Sem descrição').replace(/\s+/g, ' ').trim();
     const curto = resumo.length > 140 ? `${resumo.slice(0, 139)}…` : resumo;
     esc.paragrafo(curto, { tamanho: 11 });
@@ -204,12 +204,13 @@ function capa(esc, pedidos, geradoEm) {
 
 function paginaDoPedido(esc, p, indice, total, registrarImagem) {
   const continuacao = () => {
-    esc.paragrafo(`${p.cliente} (continuação)`, { tamanho: 12, negrito: true, cinza: true });
+    esc.paragrafo(`${formatarNumero(p.numero) ? `${formatarNumero(p.numero)} · ` : ''}${p.cliente} (continuação)`, { tamanho: 12, negrito: true, cinza: true });
     esc.espaco(6);
   };
   esc.paragrafo(total > 1 ? `PEDIDO ${indice + 1} DE ${total}` : 'SAÍDA PENDENTE', { tamanho: 9, negrito: true, cinza: true });
   esc.espaco(4);
-  esc.paragrafo(p.cliente, { tamanho: 22, negrito: true, entrelinha: 1.2 });
+  const numero = formatarNumero(p.numero);
+  esc.paragrafo(numero ? `${numero} · ${p.cliente}` : p.cliente, { tamanho: 22, negrito: true, entrelinha: 1.2 });
   esc.espaco(2);
   esc.paragrafo(`Saída: ${formatarDataHora(p.criadoEm)} · ${plural(p.fotos.length, 'foto', 'fotos')}`, { tamanho: 11, cinza: true });
   esc.espaco(10);
@@ -245,7 +246,7 @@ function bytes(texto) {
 
 /**
  * Monta o PDF.
- * pedidos: [{ cliente, descricao, criadoEm, fotos: [{ bytes: Uint8Array (JPEG), largura, altura }] }]
+ * pedidos: [{ numero?, cliente, descricao, criadoEm, fotos: [{ bytes: Uint8Array (JPEG), largura, altura }] }]
  * Devolve Uint8Array com o arquivo.
  */
 export function montarPdfSaidas(pedidos, { geradoEm = new Date().toISOString() } = {}) {

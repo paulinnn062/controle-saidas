@@ -2,7 +2,10 @@
 import { STATUS, validarDados, novoId } from './pedidos.js';
 
 export const DB_NOME = 'controle-saidas';
-export const DB_VERSAO = 1;
+export const DB_VERSAO = 2;
+
+// Chave do store `meta` com o último número curto usado (#001, #002...). Números nunca são reaproveitados.
+const ULTIMO_NUMERO = 'ultimoNumero';
 
 /**
  * Migrações: a chave é a versão do banco que ela cria.
@@ -16,6 +19,20 @@ export const MIGRACOES = {
     pedidos.createIndex('criadoEm', 'criadoEm');
     const fotos = db.createObjectStore('fotos', { keyPath: 'id' });
     fotos.createIndex('pedidoId', 'pedidoId');
+  },
+  // 1.6.0: número curto do pedido. Numera os pedidos que já existem pela ordem de saída
+  // (o mais antigo é o 1). Nada é apagado: só acrescenta o campo `numero`.
+  2(db, t) {
+    db.createObjectStore('meta', { keyPath: 'chave' });
+    const pedidos = t.objectStore('pedidos');
+    pedidos.createIndex('numero', 'numero', { unique: true });
+    const r = pedidos.getAll();
+    r.onsuccess = () => {
+      const lista = r.result.sort((a, b) =>
+        (a.criadoEm || '').localeCompare(b.criadoEm || '') || a.id.localeCompare(b.id));
+      lista.forEach((p, i) => pedidos.put({ ...p, numero: i + 1 }));
+      t.objectStore('meta').put({ chave: ULTIMO_NUMERO, valor: lista.length });
+    };
   },
 };
 
@@ -105,21 +122,55 @@ export async function criarPedido(db, dados, agora = new Date(), fotos = []) {
   const iso = agora.toISOString();
   const id = novoId();
   const registrosFotos = montarFotos(id, fotos, iso);
-  const pedido = {
-    id,
-    ...limpos,
-    status: STATUS.PENDENTE,
-    criadoEm: iso,
-    baixadoEm: null,
-    atualizadoEm: iso,
-    fotoIds: registrosFotos.map((f) => f.id),
-  };
-  return executar(db, ['pedidos', 'fotos'], 'readwrite', (t, definir) => {
-    const storeFotos = t.objectStore('fotos');
-    for (const f of registrosFotos) storeFotos.add(f);
-    t.objectStore('pedidos').add(pedido);
-    definir(pedido);
+  return executar(db, ['pedidos', 'fotos', 'meta'], 'readwrite', (t, definir) => {
+    proximoNumero(t, (numero) => {
+      const pedido = {
+        id,
+        numero,
+        ...limpos,
+        status: STATUS.PENDENTE,
+        criadoEm: iso,
+        baixadoEm: null,
+        atualizadoEm: iso,
+        fotoIds: registrosFotos.map((f) => f.id),
+      };
+      const storeFotos = t.objectStore('fotos');
+      for (const f of registrosFotos) storeFotos.add(f);
+      t.objectStore('pedidos').add(pedido);
+      definir(pedido);
+    });
   });
+}
+
+/**
+ * Reserva o próximo número curto dentro da transação `t` (precisa dos stores `meta` e `pedidos`).
+ * Pula números já usados (ex.: vindos de um backup importado). Chama `usar(numero)`.
+ */
+export function proximoNumero(t, usar) {
+  const meta = t.objectStore('meta');
+  const indice = t.objectStore('pedidos').index('numero');
+  const r = meta.get(ULTIMO_NUMERO);
+  r.onsuccess = () => {
+    let candidato = (r.result?.valor ?? 0) + 1;
+    const tentar = () => {
+      const k = indice.getKey(candidato);
+      k.onsuccess = () => {
+        if (k.result !== undefined) { candidato++; tentar(); return; }
+        meta.put({ chave: ULTIMO_NUMERO, valor: candidato });
+        usar(candidato);
+      };
+    };
+    tentar();
+  };
+}
+
+/** Registra que `numero` foi usado (ex.: importado), para os próximos não repetirem. */
+export function registrarNumeroUsado(t, numero) {
+  const meta = t.objectStore('meta');
+  const r = meta.get(ULTIMO_NUMERO);
+  r.onsuccess = () => {
+    if ((r.result?.valor ?? 0) < numero) meta.put({ chave: ULTIMO_NUMERO, valor: numero });
+  };
 }
 
 /** Anexa fotos a um pedido existente (pendente ou baixado). Devolve o pedido atualizado. */

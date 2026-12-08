@@ -2,6 +2,17 @@
 
 Formato: versão — data — mudanças. Versões seguem `MAIOR.MENOR.CORREÇÃO`.
 
+## [1.6.0] — 2026-12-08
+### Número curto do pedido
+- Cada pedido tem um número curto (#001, #002...), mostrado na lista, nos detalhes e no PDF
+  (capa e título de cada página). Assim o vendedor pode responder "dei baixa no 14".
+- Os pedidos que já existiam foram numerados pela data de saída (o mais antigo é o #001).
+  Nenhum dado foi apagado (banco na versão 2, migração só acrescenta o número).
+- O número não é reaproveitado: se um pedido for excluído, o próximo continua a contagem.
+- A busca encontra pelo número: "14", "#14" ou "#014".
+- O backup leva o número. Ao importar, o número é mantido se estiver livre no aparelho;
+  se já estiver em uso, o pedido importado recebe o próximo número livre.
+
 ## [1.5.0] — 2026-12-08
 ### PDF dos pendentes para o vendedor
 - Botão "PDF" na tela inicial: escolha os pedidos pendentes (um a um ou "Todos") e toque em
