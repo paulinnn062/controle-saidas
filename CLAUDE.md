@@ -42,6 +42,9 @@ Uso principal: Chrome no Android, instalado na tela inicial.
 - **Navegação por hash** (`#/`, `#/novo`, `#/pedido/<id>`, `#/pedido/<id>/editar`) para o
   botão voltar do Android funcionar.
 - **Rascunho** de nova saída fica em memória enquanto o app está aberto (sai ao salvar ou limpar).
+- **Visualizador de fotos:** zoom próprio (pinça 1x–5x, arraste, toque duplo 2,5x, botão "Ajustar";
+  `touch-action: none` para o Chrome não ampliar a página). Toque simples não faz nada.
+  Deslizar troca de foto só sem zoom.
 - **Confirmações** usam `<dialog>` próprio (botões grandes), não `window.confirm`.
 - **Backup (`js/backup.js`, tela `#/backup`):** arquivo JSON
   `{ app: 'controle-saidas-backup', formato: 1, versaoApp, exportadoEm, pedidos: [...] }`,
@@ -86,7 +89,7 @@ Uso principal: Chrome no Android, instalado na tela inicial.
 - `index.html`, `css/style.css`
 - `js/app.js` (telas/rotas), `js/ui.js` (diálogo, aviso, escape), `js/db.js` (IndexedDB),
   `js/pedidos.js` (regras puras: validação, busca, ordem, datas), `js/fotos.js` (compressão),
-  `js/backup.js` (exportar/importar), `js/atualizacao.js` (service worker, aviso, instalar),
+  `js/backup.js` (exportar/importar), `js/zoom.js` (cálculo do zoom das fotos), `js/atualizacao.js` (service worker, aviso, instalar),
   `js/version.js`, `service-worker.js`, `manifest.json`, `icons/`
 - Dica de desenvolvimento: com o service worker ativo, o navegador usa os arquivos do cache.
   Para ver mudanças locais sem subir versão, desregistrar o SW (DevTools → Application).

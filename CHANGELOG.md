@@ -2,6 +2,16 @@
 
 Formato: versão — data — mudanças. Versões seguem `MAIOR.MENOR.CORREÇÃO`.
 
+## [1.2.0] — 2026-12-07
+### Zoom das fotos
+- Foto em tela cheia com zoom livre: pinça com dois dedos (de 1x até 5x), no ponto entre os dedos;
+  dá para aumentar ou diminuir só um pouco.
+- Com zoom, um dedo arrasta a foto; a foto não sai da tela.
+- Toque simples não amplia mais. Toque duplo amplia 2,5x no ponto tocado (outro toque duplo volta).
+- Botão "Ajustar" aparece com zoom e volta a foto ao tamanho normal.
+- Deslizar para os lados só troca de foto quando não há zoom. No PC, a roda do mouse amplia.
+- O zoom agora é só da foto (antes a pinça ampliava a página inteira). Nenhuma mudança nos dados.
+
 ## [1.1.0] — 2026-12-07
 ### Visual novo
 - Sem emojis: ícones próprios em traço (`js/icones.js`).

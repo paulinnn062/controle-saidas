@@ -10,6 +10,9 @@ import { esc, avisar, confirmar, mensagemDeErro } from './ui.js';
 import { iniciarServiceWorker, instalacao } from './atualizacao.js';
 import { icone } from './icones.js';
 import { gerarBackup, lerBackup, importarBackup, nomeDoArquivo } from './backup.js';
+import {
+  ESTADO_INICIAL, zoomNoPonto, limitarPosicao, aplicarPinca, alternarToqueDuplo, arredondarFim,
+} from './zoom.js';
 
 const tela = document.getElementById('tela');
 let db = null;
@@ -661,7 +664,7 @@ const visualizador = document.getElementById('visualizador');
 function abrirVisualizador(urls, inicio) {
   let atual = inicio;
   visualizador.innerHTML = `
-    <div class="vis-area"><img alt=""></div>
+    <div class="vis-area"><img alt="" draggable="false"></div>
     <div class="vis-topo">
       <span class="vis-contador"></span>
       <button type="button" class="vis-botao" data-acao="fechar" aria-label="Fechar">${icone('fechar', { tamanho: 26 })}</button>
@@ -669,45 +672,124 @@ function abrirVisualizador(urls, inicio) {
     ${urls.length > 1 ? `
       <button type="button" class="vis-botao vis-anterior" data-acao="anterior" aria-label="Foto anterior">${icone('voltar', { tamanho: 28 })}</button>
       <button type="button" class="vis-botao vis-proxima" data-acao="proxima" aria-label="Próxima foto">${icone('avancar', { tamanho: 28 })}</button>` : ''}
-    <p class="vis-dica">Toque na foto para ampliar</p>`;
+    <p class="vis-dica">Use dois dedos para ampliar · toque duplo também</p>
+    <button type="button" class="vis-ajustar" data-acao="ajustar" hidden>Ajustar</button>`;
   const area = visualizador.querySelector('.vis-area');
   const img = area.querySelector('img');
   const contador = visualizador.querySelector('.vis-contador');
+  const botaoAjustar = visualizador.querySelector('.vis-ajustar');
+
+  // ---- Zoom: pinça, arraste, toque duplo, roda do mouse (PC) ----
+  let z = { ...ESTADO_INICIAL };
+  const aplicar = (novo, animar = false) => {
+    z = limitarPosicao(novo, { largura: img.clientWidth, altura: img.clientHeight },
+      { largura: area.clientWidth, altura: area.clientHeight });
+    img.style.transition = animar ? 'transform .2s ease-out' : 'none';
+    img.style.transform = `translate(${z.x}px, ${z.y}px) scale(${z.s})`;
+    const ampliada = z.s > 1.01;
+    area.classList.toggle('ampliada', ampliada);
+    botaoAjustar.hidden = !ampliada;
+  };
+  // Ponto da tela relativo ao centro da área (onde fica o centro da foto sem zoom).
+  const ponto = (cx, cy) => {
+    const r = area.getBoundingClientRect();
+    return { x: cx - (r.left + r.width / 2), y: cy - (r.top + r.height / 2) };
+  };
 
   const mostrar = (i) => {
     atual = (i + urls.length) % urls.length;
-    area.classList.remove('ampliada');
     img.src = urls[atual];
+    aplicar({ ...ESTADO_INICIAL });
     contador.textContent = `${atual + 1} / ${urls.length}`;
   };
 
-  // Toque na foto: alterna entre "caber na tela" e "ampliada" (arrastar para ver os detalhes).
-  img.addEventListener('click', (e) => {
-    const ampliar = !area.classList.contains('ampliada');
-    const rx = e.offsetX / img.clientWidth;
-    const ry = e.offsetY / img.clientHeight;
-    area.classList.toggle('ampliada', ampliar);
-    if (ampliar) {
-      area.scrollLeft = rx * area.scrollWidth - area.clientWidth / 2;
-      area.scrollTop = ry * area.scrollHeight - area.clientHeight / 2;
+  const dedos = new Map(); // pointerId -> {x, y}
+  let gesto = null; // { tipo: 'um'|'pinca', ... }
+  let ultimoToque = null; // { t, x, y } para detectar toque duplo
+
+  const iniciarGesto = () => {
+    const pts = [...dedos.values()];
+    if (pts.length >= 2) {
+      const [a, b] = pts;
+      gesto = {
+        tipo: 'pinca', inicio: z, multi: true,
+        dist: Math.hypot(a.x - b.x, a.y - b.y) || 1,
+        medio: ponto((a.x + b.x) / 2, (a.y + b.y) / 2),
+      };
+    } else if (pts.length === 1) {
+      // Se veio de uma pinça (sobrou um dedo), continua só arrastando, sem contar como toque/deslize.
+      gesto = {
+        tipo: 'um', inicio: z, multi: gesto?.multi || false,
+        x0: pts[0].x, y0: pts[0].y, t0: Date.now(), moveu: false,
+      };
+    } else {
+      gesto = null;
+    }
+  };
+
+  area.addEventListener('pointerdown', (e) => {
+    try { area.setPointerCapture(e.pointerId); } catch { /* ponteiro já encerrado */ }
+    dedos.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    iniciarGesto();
+  });
+
+  area.addEventListener('pointermove', (e) => {
+    if (!dedos.has(e.pointerId) || !gesto) return;
+    dedos.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (gesto.tipo === 'pinca') {
+      const [a, b] = [...dedos.values()];
+      const dist = Math.hypot(a.x - b.x, a.y - b.y) || 1;
+      aplicar(aplicarPinca(gesto.inicio, gesto.dist, dist, gesto.medio, ponto((a.x + b.x) / 2, (a.y + b.y) / 2)));
+    } else {
+      const dx = e.clientX - gesto.x0;
+      const dy = e.clientY - gesto.y0;
+      if (Math.hypot(dx, dy) > 10) gesto.moveu = true;
+      if (gesto.inicio.s > 1.01) aplicar({ s: gesto.inicio.s, x: gesto.inicio.x + dx, y: gesto.inicio.y + dy });
     }
   });
 
-  // Deslizar para os lados troca de foto (quando não está ampliada).
-  let inicioX = null;
-  area.addEventListener('touchstart', (e) => { inicioX = e.touches.length === 1 ? e.touches[0].clientX : null; }, { passive: true });
-  area.addEventListener('touchend', (e) => {
-    if (inicioX === null || area.classList.contains('ampliada') || urls.length < 2) return;
-    const dx = e.changedTouches[0].clientX - inicioX;
-    if (Math.abs(dx) > 60) mostrar(atual + (dx < 0 ? 1 : -1));
-    inicioX = null;
-  });
+  const soltar = (e) => {
+    if (!dedos.has(e.pointerId)) return;
+    const g = gesto;
+    dedos.delete(e.pointerId);
+    if (dedos.size > 0) { iniciarGesto(); return; }
+    gesto = null;
+    if (!g) return;
+    if (g.multi) { aplicar(arredondarFim(z), true); ultimoToque = null; return; }
+    if (e.type === 'pointercancel') return;
+    const dx = e.clientX - g.x0;
+    if (!g.moveu && Date.now() - g.t0 < 350) {
+      // Toque: o segundo toque perto e rápido = toque duplo. Toque simples não faz nada.
+      const agora = Date.now();
+      if (ultimoToque && agora - ultimoToque.t < 320
+        && Math.hypot(e.clientX - ultimoToque.x, e.clientY - ultimoToque.y) < 40) {
+        const p = ponto(e.clientX, e.clientY);
+        aplicar(alternarToqueDuplo(z, p.x, p.y), true);
+        ultimoToque = null;
+      } else {
+        ultimoToque = { t: agora, x: e.clientX, y: e.clientY };
+      }
+      return;
+    }
+    // Deslizar para os lados troca de foto só quando não há zoom.
+    if (g.inicio.s <= 1.01 && urls.length > 1 && Math.abs(dx) > 60) mostrar(atual + (dx < 0 ? 1 : -1));
+  };
+  area.addEventListener('pointerup', soltar);
+  area.addEventListener('pointercancel', soltar);
+
+  // PC: roda do mouse amplia/reduz no ponto do cursor.
+  area.addEventListener('wheel', (e) => {
+    e.preventDefault();
+    const p = ponto(e.clientX, e.clientY);
+    aplicar(arredondarFim(zoomNoPonto(z, z.s * (e.deltaY < 0 ? 1.15 : 1 / 1.15), p.x, p.y)));
+  }, { passive: false });
 
   visualizador.onclick = (e) => {
     const acao = e.target.closest('[data-acao]')?.dataset.acao;
     if (acao === 'fechar') visualizador.close();
     if (acao === 'anterior') mostrar(atual - 1);
     if (acao === 'proxima') mostrar(atual + 1);
+    if (acao === 'ajustar') aplicar({ ...ESTADO_INICIAL }, true);
   };
   mostrar(inicio);
   visualizador.showModal();
