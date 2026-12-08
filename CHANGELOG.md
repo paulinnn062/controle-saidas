@@ -2,6 +2,15 @@
 
 Formato: versão — data — mudanças. Versões seguem `MAIOR.MENOR.CORREÇÃO`.
 
+## [1.5.0] — 2026-12-08
+### PDF dos pendentes para o vendedor
+- Botão "PDF" na tela inicial: escolha os pedidos pendentes (um a um ou "Todos") e toque em
+  "Gerar PDF". Depois "Enviar" (WhatsApp etc.) ou "Salvar".
+- O PDF tem uma capa com a lista dos pedidos (quando vai mais de um) e uma página por pedido:
+  cliente, data de saída, descrição e as fotos grandes. Muitas fotos continuam na página seguinte.
+- As fotos vão reduzidas (1280px, JPEG 0.8) para o arquivo ficar leve. O nome do arquivo não
+  leva nome de cliente. Gerado no próprio celular, funciona offline. Nenhuma mudança nos dados.
+
 ## [1.4.1] — 2026-12-08
 ### Câmera do app usa a lente principal
 - O Chrome às vezes abria a lente grande-angular (imagem "sem zoom", sem foco de perto e menos

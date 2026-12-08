@@ -1,6 +1,6 @@
 {
   "name": "controle-saidas",
-  "version": "1.4.1",
+  "version": "1.5.0",
   "description": "PWA offline para registrar saídas manuais de mercadoria",
   "private": true,
   "type": "module",

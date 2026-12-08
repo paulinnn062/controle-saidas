@@ -4,6 +4,9 @@ export const LARGURA_MAXIMA = 1920;
 export const QUALIDADE = 0.85;
 export const LARGURA_MINIATURA = 240;
 export const QUALIDADE_MINIATURA = 0.7;
+// Fotos dentro do PDF para o vendedor: menores, para o arquivo ficar leve no WhatsApp.
+export const LARGURA_PDF = 1280;
+export const QUALIDADE_PDF = 0.8;
 
 /** Reduz proporcionalmente até a largura máxima. Nunca aumenta a imagem. */
 export function calcularDimensoes(largura, altura, max = LARGURA_MAXIMA) {
@@ -31,6 +34,17 @@ export async function comprimirFonte(fonte) {
     return { blob: grande.blob, largura: grande.largura, altura: grande.altura, miniatura: mini.blob };
   } finally {
     fonte.close?.(); // libera memória do ImageBitmap
+  }
+}
+
+/** Reduz uma foto salva para ir no PDF: { bytes (JPEG), largura, altura }. */
+export async function fotoParaPdf(blob) {
+  const fonte = await carregarImagem(blob);
+  try {
+    const r = await desenhar(fonte, LARGURA_PDF, QUALIDADE_PDF);
+    return { bytes: new Uint8Array(await r.blob.arrayBuffer()), largura: r.largura, altura: r.altura };
+  } finally {
+    fonte.close?.();
   }
 }
 

@@ -70,6 +70,12 @@ Uso principal: Chrome no Android, instalado na tela inicial.
   aparelho real, v1.0.0) — por isso compartilhar usa SEMPRE `.txt`/`text/plain` (mesmo
   conteúdo). "Salvar arquivo" baixa `.json`. A importação aceita os dois. Sem Web Share
   (PC), só aparece "Salvar arquivo".
+- **PDF para o vendedor (`js/pdf.js`, tela `#/pdf`, desde 1.5.0):** seleção de pendentes
+  (guardada em memória), capa com a lista se houver mais de um pedido, uma página A4 por pedido
+  (cliente, data, descrição, fotos em grade de 2 colunas; 1 foto ocupa a largura). PDF montado à
+  mão, sem biblioteca: Helvetica/WinAnsi (acentos ok; caractere fora vira "?"), JPEG embutido com
+  DCTDecode. Fotos reduzidas por `fotoParaPdf` (1280px, 0.8). Dois toques ("Gerar PDF" →
+  "Enviar"/"Salvar"); compartilhar como `application/pdf`. Nome `saidas-DD-MM-AAAA-HHMM.pdf`.
 - **Offline (service worker clássico, `service-worker.js`):** pré-cache de todos os arquivos
   no install (com `cache: 'reload'` para não pegar cache HTTP velho do GitHub Pages);
   cache-first; navegação => `index.html` do cache. Caminhos relativos (`./`) porque o site
@@ -100,7 +106,7 @@ Uso principal: Chrome no Android, instalado na tela inicial.
 - `index.html`, `css/style.css`
 - `js/app.js` (telas/rotas), `js/ui.js` (diálogo, aviso, escape), `js/db.js` (IndexedDB),
   `js/pedidos.js` (regras puras: validação, busca, ordem, datas), `js/fotos.js` (compressão),
-  `js/backup.js` (exportar/importar), `js/zoom.js` (cálculo do zoom das fotos), `js/camera.js` (câmera do app), `js/lentes.js` (escolha da lente), `js/atualizacao.js` (service worker, aviso, instalar),
+  `js/backup.js` (exportar/importar), `js/zoom.js` (cálculo do zoom das fotos), `js/camera.js` (câmera do app), `js/lentes.js` (escolha da lente), `js/pdf.js` (PDF para o vendedor), `js/atualizacao.js` (service worker, aviso, instalar),
   `js/version.js`, `service-worker.js`, `manifest.json`, `icons/`
 - Dica de desenvolvimento: com o service worker ativo, o navegador usa os arquivos do cache.
   Para ver mudanças locais sem subir versão, desregistrar o SW (DevTools → Application).

@@ -5,7 +5,8 @@ import {
   adicionarFotos, removerFoto, listarFotos, obterMiniaturas, darBaixa, desfazerBaixa,
 } from './db.js';
 import { STATUS, filtrarPedidos, contarPorStatus, formatarDataHora } from './pedidos.js';
-import { comprimirFoto } from './fotos.js';
+import { comprimirFoto, fotoParaPdf } from './fotos.js';
+import { montarPdfSaidas, nomeDoPdf } from './pdf.js';
 import { cameraDisponivel, abrirCamera, fecharCamera } from './camera.js';
 import { esc, avisar, confirmar, mensagemDeErro } from './ui.js';
 import { iniciarServiceWorker, instalacao } from './atualizacao.js';
@@ -24,6 +25,9 @@ const estado = { aba: STATUS.PENDENTE, busca: '' };
 // Rascunho da nova saída: fica em memória até salvar ou limpar.
 const rascunhoVazio = () => ({ cliente: '', descricao: '', fotos: [] });
 let rascunho = rascunhoVazio();
+
+// Pedidos marcados para o PDF (mantidos ao ir e voltar).
+const selecaoPdf = new Set();
 
 // Evita que uma tela antiga sobrescreva a atual quando a navegação é rápida.
 let rotaAtual = 0;
@@ -81,6 +85,7 @@ async function rotear() {
   try {
     if (partes[0] === 'novo') return await telaFormulario(vez, null);
     if (partes[0] === 'backup') return await telaBackup(vez);
+    if (partes[0] === 'pdf') return await telaPdf(vez);
     if (partes[0] === 'pedido' && id) {
       if (partes[2] === 'editar') return await telaFormulario(vez, id);
       return await telaDetalhes(vez, id);
@@ -180,6 +185,7 @@ async function telaLista(vez) {
       <button type="button" id="instalar" class="botao-icone" aria-label="Instalar na tela inicial" ${instalacao.disponivel ? '' : 'hidden'}>
         ${icone('baixar')}<span>Instalar</span>
       </button>
+      <a href="#/pdf" class="botao-icone" aria-label="Enviar PDF dos pendentes">${icone('arquivo')}<span>PDF</span></a>
       <a href="#/backup" class="botao-icone" aria-label="Backup">${icone('backup')}<span>Backup</span></a>
     </header>
     <div class="fixo-topo">
@@ -625,6 +631,163 @@ async function telaBackup(vez) {
       resultado.hidden = false;
     }
   });
+}
+
+/* ---------------- PDF para o vendedor ---------------- */
+
+async function telaPdf(vez) {
+  const todos = await listarPedidos(db);
+  const pendentes = filtrarPedidos(todos, { status: STATUS.PENDENTE });
+  const miniaturas = await obterMiniaturas(db, pendentes);
+  if (vez !== rotaAtual) return;
+  const ids = new Set(pendentes.map((p) => p.id));
+  for (const id of [...selecaoPdf]) if (!ids.has(id)) selecaoPdf.delete(id); // baixados/excluídos saem
+
+  tela.innerHTML = `
+    ${barra('Enviar PDF', '#/', pendentes.length ? '<button type="button" id="todos" class="botao-icone"><span>Todos</span></button>' : '')}
+    <p class="dica">Toque nos pedidos pendentes que vão no PDF. Cada pedido sai numa página, com as fotos.</p>
+    <ul id="lista" class="lista"></ul>
+    <div id="rodape" class="acoes-rodape"></div>`;
+
+  const lista = tela.querySelector('#lista');
+  const rodape = tela.querySelector('#rodape');
+  const botaoTodos = tela.querySelector('#todos');
+  let pronto = null; // { blob, agora, resumo }
+  let gerando = false;
+
+  if (!pendentes.length) {
+    lista.innerHTML = '<li class="vazio">Nenhuma saída pendente.</li>';
+    rodape.remove();
+    return;
+  }
+  lista.innerHTML = pendentes.map((p) => cardSelecao(p, miniaturas.has(p.id) ? urlDe(miniaturas.get(p.id)) : null)).join('');
+
+  const desenharRodape = () => {
+    const n = selecaoPdf.size;
+    botaoTodos.querySelector('span').textContent = n === pendentes.length ? 'Nenhum' : 'Todos';
+    lista.querySelectorAll('[data-id]').forEach((b) => b.setAttribute('aria-pressed', String(selecaoPdf.has(b.dataset.id))));
+    if (pronto) {
+      const podeEnviar = Boolean(navigator.canShare);
+      rodape.innerHTML = `
+        <div class="pdf-pronto">
+          <p>${esc(pronto.resumo)}</p>
+          <div class="pdf-botoes">
+            <button type="button" id="salvar" class="botao ${podeEnviar ? '' : 'primario grande'}">${icone('baixar')} Salvar</button>
+            ${podeEnviar ? `<button type="button" id="enviar" class="botao primario grande">${icone('compartilhar')} Enviar</button>` : ''}
+          </div>
+        </div>`;
+      return;
+    }
+    rodape.innerHTML = `<button type="button" id="gerar" class="botao primario grande" ${n && !gerando ? '' : 'disabled'}>
+      ${icone('arquivo')} ${gerando ? 'Gerando PDF…' : n ? `Gerar PDF (${n})` : 'Selecione os pedidos'}</button>`;
+  };
+
+  const alternar = (id) => {
+    if (gerando) return;
+    if (selecaoPdf.has(id)) selecaoPdf.delete(id); else selecaoPdf.add(id);
+    pronto = null; // mudou a seleção: precisa gerar de novo
+    desenharRodape();
+  };
+  lista.addEventListener('click', (e) => {
+    const card = e.target.closest('[data-id]');
+    if (card) alternar(card.dataset.id);
+  });
+  botaoTodos.addEventListener('click', () => {
+    if (gerando) return;
+    const todosMarcados = selecaoPdf.size === pendentes.length;
+    selecaoPdf.clear();
+    if (!todosMarcados) pendentes.forEach((p) => selecaoPdf.add(p.id));
+    pronto = null;
+    desenharRodape();
+  });
+
+  rodape.addEventListener('click', async (e) => {
+    const acao = e.target.closest('button')?.id;
+    if (acao === 'gerar') {
+      gerando = true;
+      desenharRodape();
+      try {
+        const escolhidos = pendentes.filter((p) => selecaoPdf.has(p.id)); // na ordem da lista
+        const itens = [];
+        let nFotos = 0;
+        for (const p of escolhidos) {
+          const fotos = [];
+          for (const f of await listarFotos(db, p)) fotos.push(await fotoParaPdf(f.blob));
+          nFotos += fotos.length;
+          itens.push({ cliente: p.cliente, descricao: p.descricao, criadoEm: p.criadoEm, fotos });
+        }
+        const agora = new Date();
+        const blob = new Blob([montarPdfSaidas(itens, { geradoEm: agora.toISOString() })], { type: 'application/pdf' });
+        if (vez !== rotaAtual) return;
+        const pl = (n, um, varios) => `${n} ${n === 1 ? um : varios}`;
+        pronto = { blob, agora, resumo: `PDF pronto: ${pl(itens.length, 'pedido', 'pedidos')}, ${pl(nFotos, 'foto', 'fotos')}, ${formatarTamanho(blob.size)}.` };
+      } catch (erro) {
+        avisar(mensagemDeErro(erro), 'erro', 6000);
+      } finally {
+        gerando = false;
+        if (vez === rotaAtual) desenharRodape();
+      }
+    }
+    if (acao === 'enviar') {
+      try {
+        const ok = await compartilharPdf(pronto.blob, pronto.agora);
+        if (ok === null) avisar('Este navegador não deixa compartilhar arquivos. Use “Salvar”.', 'info', 5000);
+      } catch (erro) {
+        avisar(mensagemDeErro(erro), 'erro', 9000);
+      }
+    }
+    if (acao === 'salvar') {
+      const a = document.createElement('a');
+      a.href = urlDe(pronto.blob);
+      a.download = nomeDoPdf(pronto.agora);
+      document.body.append(a);
+      a.click();
+      a.remove();
+      avisar('PDF salvo em Downloads');
+    }
+  });
+  desenharRodape();
+}
+
+function cardSelecao(p, urlMiniatura) {
+  const qtdFotos = p.fotoIds?.length ?? 0;
+  const mini = urlMiniatura
+    ? `<img class="miniatura" src="${urlMiniatura}" alt="" loading="lazy">`
+    : `<div class="miniatura sem-foto">${icone('caixa', { tamanho: 28 })}</div>`;
+  return `
+    <li>
+      <button type="button" class="card pendente selecionavel" data-id="${esc(p.id)}" aria-pressed="false">
+        ${mini}
+        <div class="card-info">
+          <strong class="cliente">${esc(p.cliente)}</strong>
+          <p class="resumo">${p.descricao ? esc(p.descricao) : '<span class="apagado">Sem descrição</span>'}</p>
+          <div class="card-rodape">
+            <span class="dado">${icone('relogio', { tamanho: 15 })}${esc(formatarDataHora(p.criadoEm))}</span>
+            <span class="dado">${icone('camera', { tamanho: 15 })}${qtdFotos}</span>
+          </div>
+        </div>
+        <span class="marca-selecao" aria-hidden="true">${icone('check', { tamanho: 20 })}</span>
+      </button>
+    </li>`;
+}
+
+/** Compartilha o PDF (o Chrome do Android aceita PDF). true/false (cancelado)/null (sem suporte). */
+async function compartilharPdf(blob, agora) {
+  if (!navigator.canShare) return null;
+  const arquivo = new File([blob], nomeDoPdf(agora), { type: 'application/pdf' });
+  if (!navigator.canShare({ files: [arquivo] })) return null;
+  try {
+    await navigator.share({ files: [arquivo], title: 'Saídas pendentes' });
+    return true;
+  } catch (e) {
+    if (e.name === 'AbortError') return false;
+    if (e.name === 'NotAllowedError') {
+      const erro = new Error('O celular não deixou compartilhar o PDF. Use “Salvar” e depois envie o arquivo pelo WhatsApp (anexar → Documento).');
+      erro.name = 'ErroValidacao';
+      throw erro;
+    }
+    throw e;
+  }
 }
 
 /**

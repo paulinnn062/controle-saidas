@@ -1,7 +1,7 @@
 // Service worker: guarda os arquivos do app para abrir sem internet.
 // A CADA PUBLICAÇÃO: aumentar VERSAO (igual a js/version.js) — o teste versao.test.js confere.
 // Novo arquivo no app? Coloque em ARQUIVOS — o teste confere se nenhum ficou de fora.
-const VERSAO = '1.4.1';
+const VERSAO = '1.5.0';
 const PREFIXO = 'controle-saidas-';
 const CACHE = PREFIXO + VERSAO;
 
@@ -22,6 +22,7 @@ const ARQUIVOS = [
   './js/zoom.js',
   './js/camera.js',
   './js/lentes.js',
+  './js/pdf.js',
   './icons/icon-192.png',
   './icons/icon-512.png',
   './icons/icon-maskable-512.png',
