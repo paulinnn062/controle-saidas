@@ -2,6 +2,15 @@
 
 Formato: versão — data — mudanças. Versões seguem `MAIOR.MENOR.CORREÇÃO`.
 
+## [1.4.0] — 2026-12-08
+### Fotos mais nítidas
+- A câmera do app agora tira foto de verdade (`ImageCapture.takePhoto`, resolução cheia do sensor),
+  em vez de copiar um quadro do vídeo do visor. Continua sem a tela de confirmação (OK).
+  Se o celular não suportar, volta ao jeito antigo.
+- Compressão mais leve para todas as fotos novas: largura máxima 1920px (antes 1280px) e JPEG 0.85
+  (antes 0.75). Cada foto ocupa mais espaço (cerca de 2 a 3 vezes). Fotos já salvas não mudam.
+- Nenhuma mudança no formato dos dados.
+
 ## [1.3.0] — 2026-12-07
 ### Câmera dentro do app (modo sequência)
 - "Câmera" abre um visor dentro do app: cada toque no disparador tira a foto na hora, sem a tela

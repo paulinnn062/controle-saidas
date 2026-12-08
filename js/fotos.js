@@ -1,7 +1,7 @@
-// Compressão de fotos no navegador (canvas). Regra do projeto: largura máxima 1280px, JPEG 0.75.
+// Compressão de fotos no navegador (canvas). Regra do projeto (desde 1.4.0): largura máxima 1920px, JPEG 0.85.
 
-export const LARGURA_MAXIMA = 1280;
-export const QUALIDADE = 0.75;
+export const LARGURA_MAXIMA = 1920;
+export const QUALIDADE = 0.85;
 export const LARGURA_MINIATURA = 240;
 export const QUALIDADE_MINIATURA = 0.7;
 
@@ -14,7 +14,7 @@ export function calcularDimensoes(largura, altura, max = LARGURA_MAXIMA) {
 
 /**
  * Lê o arquivo escolhido (câmera/galeria) e devolve
- * { blob: JPEG até 1280px, miniatura: JPEG 240px, largura, altura }.
+ * { blob: JPEG até 1920px, miniatura: JPEG 240px, largura, altura }.
  */
 export async function comprimirFoto(arquivo) {
   return comprimirFonte(await carregarImagem(arquivo));

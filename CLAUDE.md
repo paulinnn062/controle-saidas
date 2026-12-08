@@ -26,8 +26,9 @@ Uso principal: Chrome no Android, instalado na tela inicial.
     criadoEm, baixadoEm|null, atualizadoEm, fotoIds: [] }` — datas em ISO (UTC).
   - store `fotos` (keyPath `id`, índice `pedidoId`): `{ id, pedidoId, blob, miniatura,
     largura, altura, criadoEm }`. A ordem das fotos é a de `pedido.fotoIds`.
-- **Fotos:** comprimidas no aparelho (`js/fotos.js`, canvas) para largura máx. 1280px,
-  JPEG 0.75 (regra literal: limita a *largura*; foto em pé fica 1280×~1707). Miniatura
+- **Fotos:** comprimidas no aparelho (`js/fotos.js`, canvas) para largura máx. 1920px,
+  JPEG 0.85 (desde 1.4.0; antes 1280px/0.75, achado com pouca definição. Limita a *largura*;
+  foto em pé fica 1920×2560). Miniatura
   240px JPEG 0.7 só para a lista. Guardadas como Blob (não base64) no IndexedDB.
 - Pedido + fotos são gravados na **mesma transação** (ou tudo, ou nada).
 - Fotos do rascunho (ainda não salvas) podem ser tiradas sem confirmação; fotos já salvas
@@ -46,8 +47,10 @@ Uso principal: Chrome no Android, instalado na tela inicial.
   `touch-action: none` para o Chrome não ampliar a página). Toque simples não faz nada.
   Deslizar troca de foto só sem zoom.
 - **Câmera (desde 1.3.0):** a câmera do Android demora na tela de confirmar (OK), então o botão
-  "Câmera" abre câmera própria (`getUserMedia`, pede até 3840×2160) em modo sequência: captura o
-  quadro do vídeo na hora e comprime com `comprimirFonte`. Alternativa "Câmera do celular" (input
+  "Câmera" abre câmera própria (`getUserMedia`, pede até 3840×2160) em modo sequência: tira
+  a foto com `ImageCapture.takePhoto()` na maior resolução (desde 1.4.0 — o quadro do vídeo saía
+  com pouca definição; continua como alternativa sem ImageCapture), sem flash automático, e
+  comprime com `comprimirFonte`. Se a foto vier deitada em relação ao visor, gira 90° horário. Alternativa "Câmera do celular" (input
   com `capture`) para pouca luz. Sem `getUserMedia`/HTTPS, o botão volta a ser o input nativo.
   Fechar com fotos = confirmação para descartar; voltar do Android = mesmo que fechar.
 - **Confirmações** usam `<dialog>` próprio (botões grandes), não `window.confirm`.

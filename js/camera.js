@@ -1,6 +1,8 @@
 // Câmera dentro do app, em modo sequência: o visor fica aberto e cada toque no disparador
 // captura uma foto na hora (sem a tela de confirmação da câmera do Android).
-// A foto vem do vídeo da câmera e passa pela mesma compressão das outras (js/fotos.js).
+// A foto é tirada com ImageCapture.takePhoto() — o mesmo caminho de "foto" da câmera do Android,
+// com a resolução cheia do sensor. Sem ImageCapture (ou se falhar), usa o quadro do vídeo, que tem
+// qualidade bem menor. Depois passa pela mesma compressão das outras fotos (js/fotos.js).
 
 import { comprimirFonte } from './fotos.js';
 import { icone } from './icones.js';
@@ -59,6 +61,8 @@ export function abrirCamera({ usarCameraDoCelular } = {}) {
     const concluir = dialogo.querySelector('.cam-concluir');
     const lanterna = dialogo.querySelector('.cam-lanterna');
     const urls = [];
+    let capturador = null; // { ic: ImageCapture, config } da trilha atual
+    let filaCaptura = Promise.resolve(); // takePhoto não aceita duas fotos ao mesmo tempo
 
     const atualizarContador = () => {
       const n = pendentes.length;
@@ -70,6 +74,7 @@ export function abrirCamera({ usarCameraDoCelular } = {}) {
     const pararVideo = () => {
       stream?.getTracks().forEach((t) => t.stop());
       stream = null;
+      capturador = null;
       video.srcObject = null;
       disparo.disabled = true;
     };
@@ -79,7 +84,7 @@ export function abrirCamera({ usarCameraDoCelular } = {}) {
       try {
         stream = await navigator.mediaDevices.getUserMedia({
           audio: false,
-          // Pede a maior resolução que a câmera der (a foto final é reduzida para 1280px).
+          // Resolução alta para o visor e para o caso sem ImageCapture (a foto final é reduzida para 1920px).
           video: { facingMode: { ideal: 'environment' }, width: { ideal: 3840 }, height: { ideal: 2160 } },
         });
         if (terminado) { pararVideo(); return; }
@@ -90,6 +95,8 @@ export function abrirCamera({ usarCameraDoCelular } = {}) {
         if (capacidades.focusMode?.includes('continuous')) {
           trilha.applyConstraints({ advanced: [{ focusMode: 'continuous' }] }).catch(() => {});
         }
+        capturador = await prepararCaptura(trilha);
+        if (terminado || !stream) return;
         lanterna.hidden = !capacidades.torch;
         lanterna.setAttribute('aria-pressed', 'false');
         disparo.disabled = false;
@@ -108,7 +115,9 @@ export function abrirCamera({ usarCameraDoCelular } = {}) {
       void flash.offsetWidth;
       flash.classList.add('ativo');
       navigator.vibrate?.(30);
-      const quadro = createImageBitmap(video);
+      const comLanterna = lanterna.getAttribute('aria-pressed') === 'true';
+      const quadro = filaCaptura.then(() => capturar(video, capturador, comLanterna));
+      filaCaptura = quadro.catch(() => {});
       const indice = pendentes.length;
       const promessa = quadro.then(comprimirFonte).then((foto) => {
         prontas[indice] = foto;
@@ -129,8 +138,11 @@ export function abrirCamera({ usarCameraDoCelular } = {}) {
       terminado = true;
       if (fecharAgora === terminar) fecharAgora = null;
       document.removeEventListener('visibilitychange', aoMudarVisibilidade);
-      pararVideo();
+      disparo.disabled = true;
       concluir.disabled = true;
+      // Espera as fotos que ainda estão sendo tiradas antes de desligar a câmera.
+      if (!descartado) await filaCaptura;
+      pararVideo();
       concluir.textContent = 'Preparando…';
       await Promise.all(pendentes);
       urls.forEach((u) => URL.revokeObjectURL(u));
@@ -183,4 +195,56 @@ export function abrirCamera({ usarCameraDoCelular } = {}) {
     dialogo.showModal();
     ligarVideo();
   });
+}
+
+/** Prepara o ImageCapture com a maior resolução de foto que a câmera oferece. */
+async function prepararCaptura(trilha) {
+  if (typeof window.ImageCapture !== 'function') return null;
+  try {
+    const ic = new window.ImageCapture(trilha);
+    const cap = await ic.getPhotoCapabilities();
+    const config = {};
+    if (cap.imageWidth?.max && cap.imageHeight?.max) {
+      config.imageWidth = cap.imageWidth.max;
+      config.imageHeight = cap.imageHeight.max;
+    }
+    if (cap.fillLightMode?.includes('off')) config.fillLightMode = 'off'; // sem flash automático
+    return { ic, config };
+  } catch {
+    return null;
+  }
+}
+
+/** Tira a foto (ImageCapture) ou, se não der, pega o quadro do vídeo. */
+async function capturar(video, capturador, comLanterna) {
+  const paisagemNoVisor = video.videoWidth > video.videoHeight;
+  if (capturador) {
+    const { ic, config } = capturador;
+    // Com a lanterna ligada não mexe no flash (alguns celulares apagariam a lanterna).
+    const { fillLightMode, ...semFlash } = config;
+    const tentativas = [comLanterna ? semFlash : config, {}];
+    for (const ajustes of tentativas) {
+      try {
+        const blob = await ic.takePhoto(ajustes);
+        const foto = await createImageBitmap(blob, { imageOrientation: 'from-image' });
+        // Alguns aparelhos entregam a foto deitada em relação ao visor: gira para ficar igual.
+        return (foto.width > foto.height) === paisagemNoVisor ? foto : girar90(foto);
+      } catch {
+        // tenta sem ajustes; depois cai no quadro do vídeo
+      }
+    }
+  }
+  return createImageBitmap(video);
+}
+
+function girar90(foto) {
+  const canvas = document.createElement('canvas');
+  canvas.width = foto.height;
+  canvas.height = foto.width;
+  const ctx = canvas.getContext('2d');
+  ctx.translate(canvas.width, 0);
+  ctx.rotate(Math.PI / 2); // sentido horário
+  ctx.drawImage(foto, 0, 0);
+  foto.close?.();
+  return canvas;
 }
