@@ -5,12 +5,15 @@
 // qualidade bem menor. Depois passa pela mesma compressão das outras fotos (js/fotos.js).
 
 import { comprimirFonte } from './fotos.js';
+import { ordenarLentesTraseiras } from './lentes.js';
 import { icone } from './icones.js';
 import { avisar, confirmar, mensagemDeErro } from './ui.js';
 
 const dialogo = document.getElementById('camera');
 let fecharAgora = null; // encerra a câmera aberta (usado ao trocar de tela)
 let sessaoAtual = null; // evita que o fim de uma câmera antiga mexa numa aberta depois
+// Lente traseira escolhida (deviceId). Fica na memória enquanto o app está aberto.
+let lenteEscolhida = null;
 
 /** A câmera do app só funciona em HTTPS/localhost e com getUserMedia. */
 export function cameraDisponivel() {
@@ -41,7 +44,10 @@ export function abrirCamera({ usarCameraDoCelular } = {}) {
       <div class="cam-topo">
         <button type="button" class="vis-botao" data-acao="fechar" aria-label="Fechar câmera">${icone('fechar', { tamanho: 26 })}</button>
         <span class="cam-contador" aria-live="polite"></span>
+        <div class="cam-topo-dir">
+        <button type="button" class="vis-botao cam-lente" data-acao="lente" aria-label="Trocar lente" hidden></button>
         <button type="button" class="vis-botao cam-lanterna" data-acao="lanterna" aria-label="Lanterna" aria-pressed="false" hidden>${icone('lanterna', { tamanho: 24 })}</button>
+        </div>
       </div>
       <p class="cam-mensagem" hidden></p>
       <div class="cam-baixo">
@@ -60,6 +66,8 @@ export function abrirCamera({ usarCameraDoCelular } = {}) {
     const disparo = dialogo.querySelector('.cam-disparo');
     const concluir = dialogo.querySelector('.cam-concluir');
     const lanterna = dialogo.querySelector('.cam-lanterna');
+    const botaoLente = dialogo.querySelector('.cam-lente');
+    let lentes = null; // câmeras traseiras, da principal para as outras
     const urls = [];
     let capturador = null; // { ic: ImageCapture, config } da trilha atual
     let filaCaptura = Promise.resolve(); // takePhoto não aceita duas fotos ao mesmo tempo
@@ -82,12 +90,28 @@ export function abrirCamera({ usarCameraDoCelular } = {}) {
     const ligarVideo = async () => {
       mensagem.hidden = true;
       try {
-        stream = await navigator.mediaDevices.getUserMedia({
-          audio: false,
-          // Resolução alta para o visor e para o caso sem ImageCapture (a foto final é reduzida para 1920px).
-          video: { facingMode: { ideal: 'environment' }, width: { ideal: 3840 }, height: { ideal: 2160 } },
+        stream = await abrirLente(lenteEscolhida).catch((e) => {
+          if (!lenteEscolhida || e?.name === 'NotAllowedError') throw e;
+          lenteEscolhida = null; // a lente salva sumiu: volta ao padrão
+          return abrirLente(null);
         });
         if (terminado) { pararVideo(); return; }
+        // O Chrome às vezes abre a grande-angular (imagem "sem zoom" e sem foco de perto).
+        // Na primeira vez, escolhe a câmera traseira principal e reabre nela.
+        lentes ??= await listarLentesTraseiras();
+        if (terminado) { pararVideo(); return; }
+        if (!lenteEscolhida && lentes.length) {
+          lenteEscolhida = lentes[0].deviceId;
+          if (stream.getVideoTracks()[0].getSettings().deviceId !== lenteEscolhida) {
+            stream.getTracks().forEach((t) => t.stop());
+            stream = await abrirLente(lenteEscolhida);
+            if (terminado) { pararVideo(); return; }
+          }
+        }
+        const posicao = lentes.findIndex((l) => l.deviceId === lenteEscolhida);
+        botaoLente.hidden = lentes.length < 2;
+        botaoLente.textContent = `${posicao + 1}/${lentes.length}`;
+        botaoLente.setAttribute('aria-label', `Trocar lente (lente ${posicao + 1} de ${lentes.length})`);
         video.srcObject = stream;
         await video.play().catch(() => {});
         const trilha = stream.getVideoTracks()[0];
@@ -176,6 +200,16 @@ export function abrirCamera({ usarCameraDoCelular } = {}) {
         usarCameraDoCelular?.(); // precisa acontecer dentro do toque
         terminar(); // fotos já tiradas aqui são mantidas
       }
+      if (acao === 'lente' && lentes?.length > 1) {
+        const atual = lentes.findIndex((l) => l.deviceId === lenteEscolhida);
+        lenteEscolhida = lentes[(atual + 1) % lentes.length].deviceId;
+        botaoLente.disabled = true;
+        disparo.disabled = true;
+        await filaCaptura; // termina as fotos em andamento antes de trocar
+        pararVideo();
+        if (!terminado) await ligarVideo();
+        botaoLente.disabled = false;
+      }
       if (acao === 'lanterna') {
         const ligar = lanterna.getAttribute('aria-pressed') !== 'true';
         try {
@@ -247,4 +281,24 @@ function girar90(foto) {
   ctx.drawImage(foto, 0, 0);
   foto.close?.();
   return canvas;
+}
+
+function abrirLente(deviceId) {
+  return navigator.mediaDevices.getUserMedia({
+    audio: false,
+    video: {
+      ...(deviceId ? { deviceId: { exact: deviceId } } : { facingMode: { ideal: 'environment' } }),
+      // Resolução alta para o visor e para o caso sem ImageCapture (a foto final é reduzida para 1920px).
+      width: { ideal: 3840 },
+      height: { ideal: 2160 },
+    },
+  });
+}
+
+async function listarLentesTraseiras() {
+  try {
+    return ordenarLentesTraseiras(await navigator.mediaDevices.enumerateDevices());
+  } catch {
+    return [];
+  }
 }

@@ -306,6 +306,12 @@ button, input, textarea { font: inherit; color: inherit; }
 }
 .cam-lanterna[aria-pressed="true"] { background: var(--acento); color: #121315; }
 .cam-lanterna[hidden] { display: none; }
+.cam-topo-dir { display: flex; gap: 8px; }
+.cam-lente {
+  font: inherit; font-weight: 700; font-size: .85rem; letter-spacing: .06em;
+  font-variant-numeric: tabular-nums;
+}
+.cam-lente[hidden] { display: none; }
 .cam-mensagem {
   position: absolute; top: 40%; left: 16px; right: 16px; margin: 0;
   padding: 14px; text-align: center; background: rgba(0,0,0,.8); border-radius: var(--raio);

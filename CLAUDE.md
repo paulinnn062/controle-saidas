@@ -50,7 +50,10 @@ Uso principal: Chrome no Android, instalado na tela inicial.
   "Câmera" abre câmera própria (`getUserMedia`, pede até 3840×2160) em modo sequência: tira
   a foto com `ImageCapture.takePhoto()` na maior resolução (desde 1.4.0 — o quadro do vídeo saía
   com pouca definição; continua como alternativa sem ImageCapture), sem flash automático, e
-  comprime com `comprimirFonte`. Se a foto vier deitada em relação ao visor, gira 90° horário. Alternativa "Câmera do celular" (input
+  comprime com `comprimirFonte`. Se a foto vier deitada em relação ao visor, gira 90° horário.
+  Lente (desde 1.4.1): o Chrome às vezes abria a grande-angular; agora abre a traseira principal
+  (`js/lentes.js`: menor número em "camera2 N, facing back") e há botão "1/N" para trocar
+  (escolha só em memória). Alternativa "Câmera do celular" (input
   com `capture`) para pouca luz. Sem `getUserMedia`/HTTPS, o botão volta a ser o input nativo.
   Fechar com fotos = confirmação para descartar; voltar do Android = mesmo que fechar.
 - **Confirmações** usam `<dialog>` próprio (botões grandes), não `window.confirm`.
@@ -97,7 +100,7 @@ Uso principal: Chrome no Android, instalado na tela inicial.
 - `index.html`, `css/style.css`
 - `js/app.js` (telas/rotas), `js/ui.js` (diálogo, aviso, escape), `js/db.js` (IndexedDB),
   `js/pedidos.js` (regras puras: validação, busca, ordem, datas), `js/fotos.js` (compressão),
-  `js/backup.js` (exportar/importar), `js/zoom.js` (cálculo do zoom das fotos), `js/camera.js` (câmera do app), `js/atualizacao.js` (service worker, aviso, instalar),
+  `js/backup.js` (exportar/importar), `js/zoom.js` (cálculo do zoom das fotos), `js/camera.js` (câmera do app), `js/lentes.js` (escolha da lente), `js/atualizacao.js` (service worker, aviso, instalar),
   `js/version.js`, `service-worker.js`, `manifest.json`, `icons/`
 - Dica de desenvolvimento: com o service worker ativo, o navegador usa os arquivos do cache.
   Para ver mudanças locais sem subir versão, desregistrar o SW (DevTools → Application).

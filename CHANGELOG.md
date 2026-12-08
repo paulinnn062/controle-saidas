@@ -2,6 +2,13 @@
 
 Formato: versão — data — mudanças. Versões seguem `MAIOR.MENOR.CORREÇÃO`.
 
+## [1.4.1] — 2026-12-08
+### Câmera do app usa a lente principal
+- O Chrome às vezes abria a lente grande-angular (imagem "sem zoom", sem foco de perto e menos
+  nítida). Agora a câmera do app escolhe a câmera traseira principal.
+- Botão de lente no topo (ex.: "1/3") para trocar entre as câmeras traseiras; a escolha vale
+  enquanto o app estiver aberto. Nenhuma mudança nos dados.
+
 ## [1.4.0] — 2026-12-08
 ### Fotos mais nítidas
 - A câmera do app agora tira foto de verdade (`ImageCapture.takePhoto`, resolução cheia do sensor),
