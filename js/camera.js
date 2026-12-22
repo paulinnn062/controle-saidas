@@ -222,6 +222,9 @@ export function abrirCamera({ usarCameraDoCelular } = {}) {
     };
     // Botão voltar do Android / Esc: mesmo comportamento do X.
     dialogo.oncancel = (e) => { e.preventDefault(); descartarOuFechar(); };
+    // Voltar repetido: o Chrome pode fechar o diálogo mesmo com preventDefault. Desliga a câmera
+    // e mantém as fotos já tiradas.
+    dialogo.onclose = () => { if (!dialogo.open) terminar(); };
 
     // Troca de tela com a câmera aberta: mantém as fotos já tiradas.
     fecharAgora = terminar;

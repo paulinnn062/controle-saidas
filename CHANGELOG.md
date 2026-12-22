@@ -2,6 +2,19 @@
 
 Formato: versão — data — mudanças. Versões seguem `MAIOR.MENOR.CORREÇÃO`.
 
+## [1.6.1] — 2026-12-22
+### Correções
+- Nova saída: "Salvar" só libera quando todas as fotos terminam de ser preparadas. Antes, com dois
+  lotes de fotos (ou saindo e voltando da tela), dava para salvar sem parte delas, e as que
+  faltavam iam para a saída seguinte.
+- Câmera do app: apertar voltar várias vezes podia fechar a tela deixando a câmera ligada e
+  perdendo as fotos. Agora a câmera desliga e as fotos são mantidas.
+- Anexar fotos: se der erro ao gravar (ex.: sem espaço), dá para tentar de novo sem perder as fotos.
+- Abrir um pedido que não existe mais mostra "Pedido não encontrado", e não um erro técnico.
+- Backup: sair da tela enquanto o arquivo é gerado não mostra mais erro; arquivo com um item vazio
+  importa os demais pedidos.
+- Nenhuma mudança no formato dos dados.
+
 ## [1.6.0] — 2026-12-08
 ### Número curto do pedido
 - Cada pedido tem um número curto (#001, #002...), mostrado na lista, nos detalhes e no PDF

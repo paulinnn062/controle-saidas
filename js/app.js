@@ -25,6 +25,10 @@ const estado = { aba: STATUS.PENDENTE, busca: '' };
 // Rascunho da nova saída: fica em memória até salvar ou limpar.
 const rascunhoVazio = () => ({ cliente: '', descricao: '', fotos: [] });
 let rascunho = rascunhoVazio();
+// Lotes de fotos do rascunho ainda sendo comprimidos. Fica fora da tela porque o usuário pode
+// sair e voltar durante o preparo; "Salvar" só libera quando chega a zero.
+let lotesEmPreparo = 0;
+let atualizarFotosRascunho = () => {}; // redesenha as fotos no formulário aberto
 
 // Pedidos marcados para o PDF (mantidos ao ir e voltar).
 const selecaoPdf = new Set();
@@ -304,7 +308,6 @@ async function telaFormulario(vez, id) {
   const campoDescricao = form.querySelector('#descricao');
   const caixaErro = form.querySelector('#erro');
   const botaoSalvar = form.querySelector('#salvar');
-  let processandoFotos = false;
 
   const mostrarErro = (msg) => {
     caixaErro.textContent = msg;
@@ -322,6 +325,11 @@ async function telaFormulario(vez, id) {
         </div>`).join('');
       grade.hidden = !rascunho.fotos.length;
     };
+    atualizarFotosRascunho = () => {
+      if (!form.isConnected) return; // já saiu do formulário: as fotos ficam no rascunho
+      botaoSalvar.disabled = lotesEmPreparo > 0;
+      desenharFotos();
+    };
     grade.addEventListener('click', (e) => {
       const botao = e.target.closest('[data-remover]');
       if (!botao) return;
@@ -330,15 +338,14 @@ async function telaFormulario(vez, id) {
       desenharFotos();
     });
     ligarBotoesFoto(form, {
-      aoIniciar: () => { processandoFotos = true; botaoSalvar.disabled = true; },
+      aoIniciar: () => { lotesEmPreparo++; botaoSalvar.disabled = true; },
       aoConcluir: async (prontas) => {
         rascunho.fotos.push(...prontas);
-        processandoFotos = false;
-        botaoSalvar.disabled = false;
-        desenharFotos();
+        lotesEmPreparo--;
+        atualizarFotosRascunho();
       },
     });
-    desenharFotos();
+    atualizarFotosRascunho();
 
     form.addEventListener('input', () => { Object.assign(rascunho, lerCampos()); });
     form.querySelector('#limpar').addEventListener('click', async () => {
@@ -358,7 +365,7 @@ async function telaFormulario(vez, id) {
 
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
-    if (processandoFotos) return;
+    if (!editando && lotesEmPreparo) return;
     mostrarErro('');
     const dados = lerCampos();
     if (!dados.cliente.trim()) {
@@ -470,12 +477,18 @@ async function telaDetalhes(vez, id) {
       if (!prontas.length) return;
       const n = prontas.length;
       if (!(await confirmar(`Anexar ${n} foto${n > 1 ? 's' : ''} a este pedido?`, { ok: 'Anexar' }))) return;
-      try {
-        await adicionarFotos(db, p.id, prontas);
-        avisar(n > 1 ? `${n} fotos anexadas` : 'Foto anexada');
-        recarregar();
-      } catch (erro) {
-        avisar(mensagemDeErro(erro), 'erro', 6000);
+      // Fotos da câmera do app só existem na memória: se falhar, deixa tentar de novo.
+      for (;;) {
+        try {
+          await adicionarFotos(db, p.id, prontas);
+          avisar(n > 1 ? `${n} fotos anexadas` : 'Foto anexada');
+          recarregar();
+          return;
+        } catch (erro) {
+          if (!(await confirmar(mensagemDeErro(erro), {
+            titulo: 'Fotos não anexadas', ok: 'Tentar de novo', cancelar: 'Descartar fotos',
+          }))) return;
+        }
       }
     },
   });
@@ -574,6 +587,7 @@ async function telaBackup(vez) {
     try {
       const agora = new Date();
       const r = await gerarBackup(db, agora);
+      if (vez !== rotaAtual) return; // saiu da tela enquanto gerava
       backupPronto = { ...r, agora };
       tela.querySelector('#pronto-info').textContent =
         `Pronto: ${plural(r.quantidadePedidos, 'pedido', 'pedidos')}, ${plural(r.quantidadeFotos, 'foto', 'fotos')}, ${formatarTamanho(r.blob.size)}.`;
@@ -613,7 +627,7 @@ async function telaBackup(vez) {
     resultado.hidden = true;
     try {
       const dados = await lerBackup(arquivo);
-      const nFotos = dados.pedidos.reduce((n, p) => n + (Array.isArray(p.fotos) ? p.fotos.length : 0), 0);
+      const nFotos = dados.pedidos.reduce((n, p) => n + (Array.isArray(p?.fotos) ? p.fotos.length : 0), 0);
       const ok = await confirmar(
         `Backup de ${formatarDataHora(dados.exportadoEm)} com ${plural(dados.pedidos.length, 'pedido', 'pedidos')} e ${plural(nFotos, 'foto', 'fotos')}. `
         + 'Pedidos que já existem no app serão ignorados.',
@@ -837,7 +851,7 @@ async function infoArmazenamento() {
 
 function telaNaoEncontrado() {
   tela.innerHTML = `
-    ${barra(formatarNumero(p.numero) ? `Pedido ${formatarNumero(p.numero)}` : 'Pedido', '#/')}
+    ${barra('Pedido', '#/')}
     <div class="vazio grande-margem">Pedido não encontrado. Ele pode ter sido excluído.</div>`;
 }
 
